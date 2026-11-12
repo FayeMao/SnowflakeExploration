@@ -1,0 +1,8 @@
+.env
+keys/
+*.p8
+*.pem
+results/*.jsonl
+__pycache__/
+.pytest_cache/
+.venv/
