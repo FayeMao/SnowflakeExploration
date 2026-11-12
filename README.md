@@ -1,4 +1,4 @@
-# snowbench
+# Snowflake bench marks
 
 Controlled experiments that test Snowflake's published performance claims from the
 whitepaper *A Detailed View Inside Snowflake*. COMPSCI 4411A (Databases II), Western, Group 17.
