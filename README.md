@@ -31,6 +31,21 @@ Use these words consistently in code, docs and the report.
 | **Batch** | One invocation of `snowbench run <id>` | `caching-20261120T140000Z-a1b2c3` |
 | **Run** | One measurement: usually one query in one repetition of one trial | run 2 of `caching:warm` |
 
+## Architecture
+
+How the pieces will interact: Python on the left, Snowflake on the right.
+
+![Architecture sketch. The CLI starts the runner, which loops over every trial and run. The experiment class says what SQL to run, and ctx.measure runs it on the bench warehouse, reads its metrics from query history, and saves one RUNS row to the results tables. Grafana reads the results tables.](arch-sketch-2.svg)
+
+1. The **CLI** (`snowbench run <experiment>`) starts the **runner**, which loops over every
+   trial × run.
+2. For each run, the **experiment class** says what SQL to run and hands it to
+   `ctx.measure(sql)`, which does three things (numbered in the sketch):
+   1. executes the query on the **bench warehouse**,
+   2. reads its timings, bytes scanned and cache use from **query history**,
+   3. saves one `RUNS` row to the **results tables**.
+3. **Grafana** reads the results tables. Nothing in Grafana starts queries.
+
 ## Repository layout
 
 ```
