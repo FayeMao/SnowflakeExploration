@@ -46,6 +46,19 @@ How the pieces will interact: Python on the left, Snowflake on the right.
    3. saves one `RUNS` row to the **results tables**.
 3. **Grafana** reads the results tables. Nothing in Grafana starts queries.
 
+## Writing an experiment
+
+Start from [`snowbench/experiments/_template.py`](snowbench/experiments/_template.py). It's an
+example experiment with every part explained, plus the rules all experiments follow.
+
+1. Copy it to `snowbench/experiments/<id>.py` and rename the class.
+2. Fill in the TODOs (`id`, `name`, `claim`, `hypothesis`), then write `trials()` and `run()`.
+
+[`snowbench/experiments/README.md`](snowbench/experiments/README.md) walks through the template
+with a worked example.
+
+The runner will be designed around what the experiment classes need.
+
 ## Repository layout
 
 ```
