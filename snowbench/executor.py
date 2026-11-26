@@ -1,19 +1,24 @@
-"""Step 1: the only module that talks to Snowflake.
+"""The only module that talks to Snowflake.
 
 An Executor wraps one Snowflake session. The runner opens two:
   bench    measured queries (and priming) only, on the warehouse under test
   control  everything else: warehouse commands, metric lookups, result inserts
 Keeping them apart means looking up metrics never warms or bills the warehouse being measured.
 
-Everything else takes an Executor, so tests can hand it a fake one.
+Everything else takes an Executor, so tests can hand it a fake one (tests/fakes.py).
 
-Check step 1 by hand once connect() and execute() are written:
+Check a connection by hand:
   python -c "from snowbench.executor import connect; print(connect('bench').execute('SELECT CURRENT_USER(), CURRENT_ROLE()'))"
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+from .config import Settings
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -44,29 +49,37 @@ class SnowflakeExecutor:
         self.name = name          # "bench" or "control", for log messages
 
     def execute(self, sql: str, params: Any = None, fetch: bool = True) -> QueryResult:
-        # TODO(step 1):
-        #   - open a DictCursor (snowflake.connector.DictCursor) and cur.execute(sql, params)
-        #   - fetch=False is for measured queries: pulling the rows into Python would add
-        #     transfer time to the measurement, so return no rows
-        #   - return QueryResult(cur.sfqid, rows)
-        #   - catch snowflake.connector.errors.ProgrammingError and raise
-        #     QueryError(str(exc), exc.sfqid), so callers never import the connector
-        raise NotImplementedError("step 1: SnowflakeExecutor.execute")
+        """Run one statement and wait for it to finish. params fill %s placeholders.
+
+        fetch=False is for measured queries: pulling rows into Python would add transfer
+        time to the measurement, so none are returned."""
+        from snowflake.connector import DictCursor
+        from snowflake.connector.errors import ProgrammingError
+
+        log.debug("[%s] %s", self.name, " ".join(sql.split())[:160])
+        try:
+            with self.conn.cursor(DictCursor) as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall() if (fetch and cur.description) else []
+                return QueryResult(cur.sfqid, list(rows))
+        except ProgrammingError as exc:
+            # Callers only ever see QueryError, so nothing else imports the connector.
+            raise QueryError(str(exc), exc.sfqid) from exc
 
     def close(self) -> None:
         self.conn.close()
 
 
-def connect(name: str, warehouse: str | None = None) -> SnowflakeExecutor:
-    """Open one session with the settings in .env (see .env.example)."""
-    # TODO(step 1):
-    #   - load .env with dotenv.load_dotenv()
-    #   - snowflake.connector.connect(account=SNOWFLAKE_ACCOUNT, user=SNOWFLAKE_USER,
-    #       role=SNOWFLAKE_ROLE, database=SNOWBENCH_DATABASE, schema=SNOWBENCH_SCHEMA,
-    #       warehouse=warehouse, private_key_file=SNOWFLAKE_PRIVATE_KEY_FILE,
-    #       private_key_file_pwd=SNOWFLAKE_PRIVATE_KEY_PASSWORD or None)
-    #   - SNOWFLAKE_AUTH=pat uses authenticator="PROGRAMMATIC_ACCESS_TOKEN", token=...;
-    #     externalbrowser uses authenticator="externalbrowser"
-    #   - the runner calls connect("control", SNOWBENCH_CONTROL_WAREHOUSE) and
-    #     connect("bench") (experiments pick the bench warehouse in setup())
-    raise NotImplementedError("step 1: connect")
+def connect(name: str, warehouse: str | None = None, *,
+            session_parameters: dict[str, Any] | None = None,
+            settings: Settings | None = None) -> SnowflakeExecutor:
+    """Open one session with the settings in .env.
+
+    The runner opens connect("control", settings.control_warehouse) and connect("bench")
+    with no warehouse: experiments pick the bench warehouse in setup()."""
+    import snowflake.connector
+
+    settings = settings or Settings.from_env()
+    conn = snowflake.connector.connect(**settings.connect_kwargs(warehouse),
+                                       session_parameters=session_parameters or {})
+    return SnowflakeExecutor(conn, name)
