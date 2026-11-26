@@ -1,16 +1,17 @@
-"""Steps 3 and 4: the RUNS row and where it's saved.
+"""The RUNS row and where it's saved.
 
 RunRow is the contract with the Grafana side: its fields are the RUNS table's columns, and
 the dashboard views are built on them. Agree any change with the dashboard owners first.
 
-Every row is saved twice: to a local JSONL file first (step 3, written), then to the RUNS
-table (step 4), so a failed Snowflake write never loses a measurement.
+Every row is saved twice: to a local JSONL file first, then to the RUNS table, so a failed
+Snowflake write never loses a measurement.
 """
 from __future__ import annotations
 
 import json
 import uuid
 from dataclasses import asdict, dataclass, field, fields
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -32,7 +33,8 @@ class RunRow:
     error_message: str | None = None
     warehouse_name: str | None = None
     warehouse_size: str | None = None
-    # metrics (step 2)
+    warehouse_type: str | None = None
+    # metrics
     started_at: Any = None
     ended_at: Any = None
     total_elapsed_ms: float | None = None
@@ -60,12 +62,28 @@ class RunRow:
             setattr(self, k, v)
 
 
+def _plain(value: Any) -> Any:
+    """Values Snowflake hands back (Decimal, datetime) as plain JSON/SQL-friendly ones."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    try:
+        return float(value)       # Decimal
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def to_json(obj: Any) -> str:
+    return json.dumps(obj, default=_plain)
+
+
 class Store(Protocol):
     def save(self, row: RunRow) -> None: ...
 
 
 class JsonlStore:
-    """Step 3: one JSON line per row in results/<batch_id>.jsonl (git-ignored)."""
+    """One JSON line per row in results/<batch_id>.jsonl (git-ignored)."""
 
     def __init__(self, directory: str | Path = "results"):
         self.directory = Path(directory)
@@ -73,22 +91,27 @@ class JsonlStore:
     def save(self, row: RunRow) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         with open(self.directory / f"{row.batch_id}.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(asdict(row), default=str) + "\n")
+            f.write(to_json(asdict(row)) + "\n")
 
 
 class SnowflakeStore:
-    """Step 4: insert into <database>.<schema>.RUNS on the control session."""
+    """Insert into <database>.<schema>.RUNS on the control session."""
 
     def __init__(self, control: Executor, database: str, schema: str):
         self.control = control
         self.table = f"{database}.{schema}.RUNS"
+        # Built from RunRow, so the two can't drift apart. RECORDED_AT fills itself in.
+        self.columns = [f.name for f in fields(RunRow)]
+        placeholders = ", ".join("PARSE_JSON(%s)" if c == "extra" else "%s" for c in self.columns)
+        # INSERT ... SELECT because Snowflake rejects PARSE_JSON inside VALUES.
+        self.sql = f"INSERT INTO {self.table} ({', '.join(self.columns)}) SELECT {placeholders}"
 
     def save(self, row: RunRow) -> None:
-        # TODO(step 4):
-        #   - needs the RUNS table first (scaffold's sql/01_results_schema.sql has one whose
-        #     columns match RunRow)
-        #   - INSERT INTO RUNS (<columns>) SELECT %s, %s, ..., PARSE_JSON(%s): Snowflake
-        #     rejects PARSE_JSON inside VALUES, so use INSERT ... SELECT, and pass extra as
-        #     json.dumps(row.extra)
-        #   - build the column list from fields(RunRow) so the two can't drift apart
-        raise NotImplementedError("step 4: SnowflakeStore.save")
+        values = asdict(row)
+        self.control.execute(self.sql, tuple(
+            to_json(values[c]) if c == "extra" else _sql_value(values[c]) for c in self.columns))
+
+
+def _sql_value(value: Any) -> Any:
+    # datetimes bind as they are (the connector keeps their time zone); the rest go plain.
+    return value if isinstance(value, (datetime, date)) else _plain(value)

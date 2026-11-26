@@ -1,32 +1,32 @@
-"""RunContext: the `ctx` experiments receive. It ties the pieces together:
+"""RunContext: the `ctx` experiments receive. snowbench/README.md explains how to use it.
 
-  step 1  executor.py   run SQL on a session                       (TODO)
-  step 2  metrics.py    query ID -> numbers from query history     (TODO)
-  step 3  results.py    RunRow + save to a local JSONL file        (written)
-  step 4  results.py    save to the RUNS table                     (TODO)
-  step 5  warehouse.py  ensure / suspend / resume warehouses       (TODO)
+It ties the pieces together:
+  executor.py   run SQL on a session (bench or control)
+  metrics.py    query ID -> numbers from query history
+  results.py    RunRow, saved to a local JSONL file and the RUNS table
+  warehouse.py  create / suspend / resume warehouses
 
-Build them in that order: with steps 1-3 done, measure() works end to end and saves to the
-JSONL file only.
+Its surface is what experiments call: measure(), execute(), use_warehouse() and
+ctx.warehouses. Add to it when an experiment needs more.
 
-Its surface is what the experiment template calls: measure(), execute(), use_warehouse()
-and warehouses.ensure()/suspend(). Add to it when an experiment needs more.
-
-Left to the runner: opening the bench and control sessions, turning the result cache off on
-bench (ALTER SESSION SET USE_CACHED_RESULT = FALSE, unless the experiment sets
-result_cache), and setting ctx.trial / ctx.run_number before each exp.run().
+open_context() builds one from .env. The runner then sets ctx.trial and ctx.run_number before
+each exp.run(), and closes it at the end.
 """
 from __future__ import annotations
 
 import json
 import time
+import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
-from .executor import Executor, QueryError, QueryResult
-from .experiment import Trial
+from .config import Settings
+from .executor import Executor, QueryError, QueryResult, connect
+from .experiment import Experiment, Trial
 from .metrics import Metrics
-from .results import RunRow, Store
+from .results import JsonlStore, RunRow, SnowflakeStore, Store
 from .warehouse import Warehouses, ident
 
 
@@ -38,6 +38,8 @@ class RunContext:
     stores: list[Store]              # saved in order: JsonlStore first, then SnowflakeStore
     batch_id: str
     experiment_id: str
+    control: Executor | None = None  # only so close() can close it
+    bench_warehouse: str | None = None  # set by use_warehouse()
     # the runner sets these two before each exp.run()
     trial: Trial | None = None
     run_number: int = 0
@@ -49,6 +51,10 @@ class RunContext:
         A failed query is saved as a failed row; the batch carries on."""
         if self.trial is None:
             raise RuntimeError("measure() can only be called from run()")
+        if self.bench_warehouse is None:
+            # Without this, the query would run on the session's default warehouse, which
+            # for the runner's user is the control warehouse.
+            raise RuntimeError("call ctx.use_warehouse() (normally in setup()) before measure()")
         if step not in self.trial.steps:
             # Step names are part of the dashboard contract, so a typo fails loudly.
             raise ValueError(f"step {step!r} is not one of {list(self.trial.steps)}")
@@ -80,7 +86,20 @@ class RunContext:
 
     def use_warehouse(self, name: str) -> None:
         """Point the bench session at a warehouse."""
-        self.bench.execute(f"USE WAREHOUSE {ident(name)}")
+        n = ident(name)
+        self.bench.execute(f"USE WAREHOUSE {n}")
+        self.bench_warehouse = n
+
+    def close(self) -> None:
+        for session in (self.bench, self.control):
+            if session is not None:
+                session.close()
+
+    def __enter__(self) -> RunContext:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     def _tag(self, step: str) -> None:
         # Labels the query in Snowflake's own history, so it can be found in Snowsight.
@@ -88,3 +107,38 @@ class RunContext:
                           "trial": self.trial.label, "run": self.run_number, "step": step},
                          separators=(",", ":"))
         self.bench.execute("ALTER SESSION SET QUERY_TAG = %s", (tag,))
+
+
+def new_batch_id(experiment_id: str) -> str:
+    """e.g. caching-20261120T140000Z-a1b2c3"""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{experiment_id}-{stamp}-{uuid.uuid4().hex[:6]}"
+
+
+def open_context(experiment: Experiment, batch_id: str | None = None, *,
+                 to_snowflake: bool = True, results_dir: str | Path = "results",
+                 settings: Settings | None = None) -> RunContext:
+    """Open the bench and control sessions and build a ctx for one batch of `experiment`.
+
+    to_snowflake=False saves rows to the JSONL file only (no RUNS table needed). Use it as
+    `with open_context(exp) as ctx:` so both sessions are closed afterwards."""
+    settings = settings or Settings.from_env()
+    control = connect("control", settings.control_warehouse, settings=settings)
+    try:
+        # No warehouse on bench: experiments pick it with ctx.use_warehouse(). The result
+        # cache stays off unless the experiment is testing it.
+        bench = connect("bench", settings=settings,
+                        session_parameters={"USE_CACHED_RESULT": bool(experiment.result_cache)})
+    except BaseException:
+        control.close()
+        raise
+    stores: list[Store] = [JsonlStore(results_dir)]
+    if to_snowflake:
+        stores.append(SnowflakeStore(control, settings.database, settings.schema))
+    return RunContext(bench=bench,
+                      warehouses=Warehouses(control, settings.control_warehouse),
+                      metrics=Metrics(control, settings.database),
+                      stores=stores,
+                      batch_id=batch_id or new_batch_id(experiment.id),
+                      experiment_id=experiment.id,
+                      control=control)

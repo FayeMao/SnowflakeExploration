@@ -18,7 +18,8 @@ questions that the runner asks:
 | `teardown(ctx)` | How do I clean up afterwards? |
 
 `ctx` is the runner's handle to Snowflake. The experiment says *what* to run, and the runner
-does the connecting, timing and saving.
+does the connecting, timing and saving. [`../README.md`](../README.md) lists everything `ctx` can
+do.
 
 ## What the runner does with it
 
@@ -122,7 +123,8 @@ become separate lines on the dashboard.
 ## Needing something `ctx` doesn't have yet
 
 The runner is being designed around what experiments need. The template uses five `ctx` calls:
-`measure`, `execute`, `use_warehouse`, `warehouses.ensure` and `warehouses.suspend`.
+`measure`, `execute`, `use_warehouse`, `warehouses.ensure` and `warehouses.suspend`. The
+[`ctx` reference](../README.md) lists the rest.
 
 If your design needs something else, such as resizing a warehouse mid-run for `resize_live`,
 write the call you'd want, add a comment saying what it should do, and tell Ryan.

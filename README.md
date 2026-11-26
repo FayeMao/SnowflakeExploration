@@ -55,7 +55,8 @@ example experiment with every part explained, plus the rules all experiments fol
 2. Fill in the TODOs (`id`, `name`, `claim`, `hypothesis`), then write `trials()` and `run()`.
 
 [`snowbench/experiments/README.md`](snowbench/experiments/README.md) walks through the template
-with a worked example.
+with a worked example, and [`snowbench/README.md`](snowbench/README.md) is the reference for
+`ctx`, the object experiments use to run SQL.
 
 The runner will be designed around what the experiment classes need.
 
