@@ -1,6 +1,14 @@
-"""Compare one TPC-H Q1-style query across warehouse sizes.
+"""
+Rosaline Scully
 
-The runner must honor cold_each_run and result_cache, resolve warehouse_for(trial)
+November 26, 2026
+
+Claim: Snowflake uses linear scaling. Each compute instance introduced will
+2x throughput for 2x the price.
+
+Design: Compare one TPC-H Q1-style query across warehouse sizes.
+
+Trials: The runner must honor cold_each_run and result_cache, resolve warehouse_for(trial)
 for every trial, and collect execution time and scan/cache metrics. Credit rates
 are an explicit Gen1 model, not measured billing or a claim about account rates.
 """

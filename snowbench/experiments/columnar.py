@@ -1,4 +1,8 @@
-"""Claim: Snowflake stores data in a columnar format.
+"""
+Rosaline Scully
+November 26th, 2026
+
+Claim: Snowflake stores data in a columnar format.
 
 Design: aggregate explicit, nested subsets of 1, 2, 4, 8 and 16 LINEITEM
 columns, keeping the table, rows and warehouse size fixed. Compare bytes scanned;
@@ -6,7 +10,7 @@ execution time is secondary because hashing more columns also adds CPU work.
 
 Trials: 01_cols, 02_cols, 04_cols, 08_cols, 16_cols. Steps per run: main.
 The runner must disable result reuse and reset the warehouse cache before each
-run, using the flags below. No Snowflake connection is opened by this module.
+run, using the flags below.
 """
 from __future__ import annotations
 
