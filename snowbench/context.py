@@ -3,14 +3,14 @@
 It ties the pieces together:
   executor.py   run SQL on a session (bench or control)
   metrics.py    query ID -> numbers from query history
-  results.py    RunRow, saved to a local JSONL file and the RUNS table
+  results.py    RunRow, saved to a local JSONL file and the RUNS table; the batch's other rows
   warehouse.py  create / suspend / resume warehouses
 
 Its surface is what experiments call: measure(), execute(), use_warehouse() and
 ctx.warehouses. Add to it when an experiment needs more.
 
-open_context() builds one from .env. The runner then sets ctx.trial and ctx.run_number before
-each exp.run(), and closes it at the end.
+open_context() builds one from .env. The runner (runner.py) then sets ctx.trial and
+ctx.run_number before each exp.run().
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from .config import Settings
 from .executor import Executor, QueryError, QueryResult, connect
 from .experiment import Experiment, Trial
 from .metrics import Metrics
-from .results import JsonlStore, RunRow, SnowflakeStore, Store
+from .results import JsonlStore, ResultTables, RunRow, SnowflakeStore, Store
 from .warehouse import Warehouses, ident
 
 
@@ -39,6 +39,7 @@ class RunContext:
     batch_id: str
     experiment_id: str
     control: Executor | None = None  # only so close() can close it
+    tables: ResultTables | None = None  # the runner's EXPERIMENTS/TRIALS/BATCHES rows; None: JSONL only
     bench_warehouse: str | None = None  # set by use_warehouse()
     # the runner sets these two before each exp.run()
     trial: Trial | None = None
@@ -120,7 +121,7 @@ def open_context(experiment: Experiment, batch_id: str | None = None, *,
                  settings: Settings | None = None) -> RunContext:
     """Open the bench and control sessions and build a ctx for one batch of `experiment`.
 
-    to_snowflake=False saves rows to the JSONL file only (no RUNS table needed). Use it as
+    to_snowflake=False saves rows to the JSONL file only (no results tables needed). Use it as
     `with open_context(exp) as ctx:` so both sessions are closed afterwards."""
     settings = settings or Settings.from_env()
     control = connect("control", settings.control_warehouse, settings=settings)
@@ -133,12 +134,15 @@ def open_context(experiment: Experiment, batch_id: str | None = None, *,
         control.close()
         raise
     stores: list[Store] = [JsonlStore(results_dir)]
+    tables = None
     if to_snowflake:
         stores.append(SnowflakeStore(control, settings.database, settings.schema))
+        tables = ResultTables(control, settings.database, settings.schema)
     return RunContext(bench=bench,
                       warehouses=Warehouses(control, settings.control_warehouse),
                       metrics=Metrics(control, settings.database),
                       stores=stores,
                       batch_id=batch_id or new_batch_id(experiment.id),
                       experiment_id=experiment.id,
-                      control=control)
+                      control=control,
+                      tables=tables)

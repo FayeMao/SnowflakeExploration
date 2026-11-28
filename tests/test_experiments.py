@@ -1,6 +1,6 @@
 """Every experiment class in snowbench/experiments, checked against the template's rules and run
-end to end through ctx the way the runner will run it. New experiment files are picked up
-automatically; no test needs writing.
+end to end through the runner and ctx. New experiment files are picked up automatically; no
+test needs writing.
 
   pytest -v tests/test_experiments.py                  on the fake Snowflake (CI runs this)
   pytest -v --snowflake tests/test_experiments.py      also on the real account in .env:
@@ -20,8 +20,10 @@ import pytest
 import snowbench.experiments
 from snowbench.context import open_context
 from snowbench.experiment import Experiment
+from snowbench.runner import run_batch
 
 from .fakes import CTRL_WH, FakeSnowflake, make_context
+from .online import PYTEST_NOTE, delete_test_batches, one, require_results_schema, rows
 
 
 def _discover():
@@ -36,20 +38,6 @@ def _discover():
 
 
 pytestmark = pytest.mark.parametrize("module, cls", _discover())
-
-
-def run_batch(exp: Experiment, ctx, runs: int) -> None:
-    """What the runner will do with one experiment."""
-    exp.setup(ctx)
-    try:
-        for run_number in range(1, runs + 1):
-            for trial in exp.trials():
-                if exp.cold_each_run:
-                    ctx.warehouses.make_cold(exp.warehouse_for(trial))
-                ctx.trial, ctx.run_number = trial, run_number
-                exp.run(ctx, trial, run_number)
-    finally:
-        exp.teardown(ctx)
 
 
 def check_steps(exp: Experiment, rows, runs: int) -> None:
@@ -105,10 +93,11 @@ def test_runs_end_to_end_through_ctx(module, cls, tmp_path):
     fake, exp = FakeSnowflake(), cls()
     ctx = make_context(fake, tmp_path, experiment_id=exp.id)
     try:
-        run_batch(exp, ctx, exp.default_runs)
+        run_batch(exp, ctx)
     except NotImplementedError:
         pytest.skip(f"{exp.id} isn't implemented yet")
 
+    assert fake.batches["b1"]["status"] == "SUCCESS"
     check_steps(exp, ctx.rows, exp.default_runs)
 
     on_control = [e.sql for e in fake.log if e.session == "bench" and e.warehouse == CTRL_WH
@@ -121,23 +110,43 @@ def test_runs_end_to_end_through_ctx(module, cls, tmp_path):
 
 
 @pytest.mark.snowflake
-def test_runs_on_snowflake(module, cls, tmp_path):
-    """Every trial once on the real account. Rows go to a local JSONL file only, so test runs
-    never land in the RUNS table."""
+def test_runs_on_snowflake(module, cls, tmp_path, settings):
+    """Every trial once on the real account: through the runner and ctx, into the results
+    tables, and back out through the dashboard views. The test batch is deleted afterwards."""
     exp = cls()
-    with open_context(exp, to_snowflake=False, results_dir=tmp_path) as ctx:
+    schema = f"{settings.database}.{settings.schema}"
+    with open_context(exp, settings=settings, results_dir=tmp_path) as ctx:
+        control = ctx.control
+        require_results_schema(control, settings)
+        delete_test_batches(control, settings, exp.id)    # left by an interrupted run
         try:
-            run_batch(exp, ctx, runs=1)
-        except NotImplementedError:
-            pytest.skip(f"{exp.id} isn't implemented yet")
+            try:
+                run_batch(exp, ctx, runs=1, notes=PYTEST_NOTE)
+            except NotImplementedError:
+                pytest.skip(f"{exp.id} isn't implemented yet")
+            finally:
+                used = ({exp.warehouse_for(t) for t in exp.trials()}
+                        | {r.warehouse_name for r in ctx.rows if r.warehouse_name})
+                running = {n: s for n in used
+                           if (s := ctx.warehouses.state(n)) not in ("SUSPENDED", None)}
+                for name in running:               # don't leave them burning credits
+                    ctx.warehouses.suspend(name)
+
+            batch = one(control, f"SELECT * FROM {schema}.BATCHES WHERE BATCH_ID = %s",
+                        (ctx.batch_id,))
+            experiment = one(control, f"SELECT * FROM {schema}.EXPERIMENTS "
+                                      "WHERE EXPERIMENT_ID = %s", (exp.id,))
+            trials = rows(control, f"SELECT * FROM {schema}.TRIALS WHERE EXPERIMENT_ID = %s",
+                          (exp.id,))
+            v_runs = rows(control, f"SELECT * FROM {schema}.V_RUNS WHERE BATCH_ID = %s",
+                          (ctx.batch_id,))
+            summary = rows(control, f"SELECT * FROM {schema}.V_TRIAL_SUMMARY "
+                                    "WHERE BATCH_ID = %s", (ctx.batch_id,))
         finally:
-            used = ({exp.warehouse_for(t) for t in exp.trials()}
-                    | {r.warehouse_name for r in ctx.rows if r.warehouse_name})
-            running = {n: s for n in used if (s := ctx.warehouses.state(n)) not in ("SUSPENDED", None)}
-            for name in running:                   # don't leave them burning credits
-                ctx.warehouses.suspend(name)
+            delete_test_batches(control, settings, exp.id)
     control_wh = ctx.warehouses.control_warehouse
 
+    # what ctx measured
     failed = [(r.trial_id, r.step, r.error_message) for r in ctx.rows if r.status != "SUCCESS"]
     assert not failed, f"queries failed: {failed}"
     check_steps(exp, ctx.rows, runs=1)
@@ -146,3 +155,17 @@ def test_runs_on_snowflake(module, cls, tmp_path):
     on_control = [(r.trial_id, r.step) for r in ctx.rows if r.warehouse_name == control_wh]
     assert not on_control, f"ran on the control warehouse (use_warehouse() first): {on_control}"
     assert not running, f"teardown left warehouses running (now suspended): {running}"
+
+    # what the runner wrote around the runs
+    assert batch["STATUS"] == "SUCCESS" and batch["FINISHED_AT"] is not None
+    assert batch["RUNS_PER_TRIAL"] == 1 and json.loads(batch["PARAMS"]) == json.loads(
+        json.dumps(exp.params))
+    assert experiment["NAME"] == exp.name and experiment["CLAIM"] == exp.claim
+    assert {t["LABEL"]: (t["SORT_ORDER"], json.loads(t["CONFIG"])) for t in trials} == {
+        t.label: (i, json.loads(json.dumps(t.config))) for i, t in enumerate(exp.trials())}
+
+    # what Grafana will see: every run joined to its trial, experiment and batch
+    assert {r["RUN_ID"] for r in v_runs} == {r.run_id for r in ctx.rows}, (
+        "runs missing from V_RUNS: their TRIALS, EXPERIMENTS or BATCHES row is missing")
+    assert all(r["EXECUTION_MS"] is not None for r in v_runs)
+    assert sorted((s["TRIAL_LABEL"], s["STEP"], s["N_RUNS"], s["N_FAILED"]) for s in summary) ==         sorted((t.label, step, 1, 0) for t in exp.trials() for step in t.steps)

@@ -1,4 +1,4 @@
-"""The RUNS row and where it's saved.
+"""The RUNS row and where it's saved, plus the EXPERIMENTS, TRIALS and BATCHES rows around it.
 
 RunRow is the contract with the Grafana side: its fields are the RUNS table's columns, and
 the dashboard views are built on them. Agree any change with the dashboard owners first.
@@ -13,9 +13,12 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .executor import Executor
+
+if TYPE_CHECKING:
+    from .experiment import Experiment, Trial
 
 
 @dataclass
@@ -115,3 +118,55 @@ class SnowflakeStore:
 def _sql_value(value: Any) -> Any:
     # datetimes bind as they are (the connector keeps their time zone); the rest go plain.
     return value if isinstance(value, (datetime, date)) else _plain(value)
+
+
+class ResultTables:
+    """The EXPERIMENTS, TRIALS and BATCHES rows, written by the runner on the control session.
+
+    The dashboard views inner-join RUNS to all three, so a RUNS row without them never shows
+    up. VARIANT values are parsed in a SELECT: Snowflake rejects PARSE_JSON inside VALUES, and
+    MERGE's INSERT branch only takes VALUES, so the JSON goes in the USING subquery."""
+
+    def __init__(self, control: Executor, database: str, schema: str):
+        self.control = control
+        self.schema = f"{database}.{schema}"
+
+    def save_experiment(self, experiment: Experiment, trials: list[Trial]) -> None:
+        """Insert or update the experiment and every trial; reruns keep them current."""
+        self.control.execute(
+            f"MERGE INTO {self.schema}.EXPERIMENTS t "
+            "USING (SELECT %s AS EXPERIMENT_ID, %s AS NAME, %s AS CLAIM, %s AS HYPOTHESIS) s "
+            "ON t.EXPERIMENT_ID = s.EXPERIMENT_ID "
+            "WHEN MATCHED THEN UPDATE SET NAME = s.NAME, CLAIM = s.CLAIM, "
+            "HYPOTHESIS = s.HYPOTHESIS, UPDATED_AT = CURRENT_TIMESTAMP() "
+            "WHEN NOT MATCHED THEN INSERT (EXPERIMENT_ID, NAME, CLAIM, HYPOTHESIS) "
+            "VALUES (s.EXPERIMENT_ID, s.NAME, s.CLAIM, s.HYPOTHESIS)",
+            (experiment.id, experiment.name, experiment.claim, experiment.hypothesis))
+        for sort_order, trial in enumerate(trials):
+            self.control.execute(
+                f"MERGE INTO {self.schema}.TRIALS t "
+                "USING (SELECT %s AS TRIAL_ID, %s AS EXPERIMENT_ID, %s AS LABEL, "
+                "%s AS SORT_ORDER, %s AS DESCRIPTION, PARSE_JSON(%s) AS CONFIG) s "
+                "ON t.TRIAL_ID = s.TRIAL_ID "
+                "WHEN MATCHED THEN UPDATE SET LABEL = s.LABEL, SORT_ORDER = s.SORT_ORDER, "
+                "DESCRIPTION = s.DESCRIPTION, CONFIG = s.CONFIG, UPDATED_AT = CURRENT_TIMESTAMP() "
+                "WHEN NOT MATCHED THEN INSERT "
+                "(TRIAL_ID, EXPERIMENT_ID, LABEL, SORT_ORDER, DESCRIPTION, CONFIG) "
+                "VALUES (s.TRIAL_ID, s.EXPERIMENT_ID, s.LABEL, s.SORT_ORDER, s.DESCRIPTION, s.CONFIG)",
+                (f"{experiment.id}:{trial.label}", experiment.id, trial.label, sort_order,
+                 trial.description, to_json(trial.config)))
+
+    def start_batch(self, batch_id: str, experiment: Experiment, runs_per_trial: int, *,
+                    is_official: bool = False, notes: str | None = None,
+                    git_sha: str | None = None, runner_version: str | None = None) -> None:
+        self.control.execute(
+            f"INSERT INTO {self.schema}.BATCHES (BATCH_ID, EXPERIMENT_ID, STATUS, RUNS_PER_TRIAL, "
+            "IS_OFFICIAL, PARAMS, GIT_SHA, NOTES, RUNNER_VERSION, STARTED_AT) "
+            "SELECT %s, %s, %s, %s, %s, PARSE_JSON(%s), %s, %s, %s, CURRENT_TIMESTAMP()",
+            (batch_id, experiment.id, "RUNNING", runs_per_trial, is_official,
+             to_json(experiment.params), git_sha, notes, runner_version))
+
+    def finish_batch(self, batch_id: str, status: str) -> None:
+        self.control.execute(
+            f"UPDATE {self.schema}.BATCHES SET STATUS = %s, FINISHED_AT = CURRENT_TIMESTAMP() "
+            "WHERE BATCH_ID = %s", (status, batch_id))
