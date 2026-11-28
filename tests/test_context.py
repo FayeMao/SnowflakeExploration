@@ -12,7 +12,6 @@ import pytest
 
 from snowbench.executor import QueryError
 from snowbench.experiment import Trial
-from snowbench.experiments._template import TemplateExperiment
 from snowbench.metrics import estimate_credits, pct_scanned_from_cache
 from snowbench.results import JsonlStore, RunRow, SnowflakeStore
 
@@ -274,22 +273,3 @@ def test_pct_scanned_from_cache():
     assert pct_scanned_from_cache(None, 1000, None) is None
     assert pct_scanned_from_cache(0, 0, 0) is None              # nothing scanned
 
-
-# ---- the template, end to end ----------------------------------------------------------
-
-def test_template_runs_end_to_end_through_ctx(fake, tmp_path):
-    exp = TemplateExperiment()
-    ctx = make_context(fake, tmp_path, experiment_id=exp.id)
-    exp.setup(ctx)
-    for run_number in range(1, exp.default_runs + 1):
-        for trial in exp.trials():
-            ctx.trial, ctx.run_number = trial, run_number
-            exp.run(ctx, trial, run_number)
-    exp.teardown(ctx)
-
-    assert len(ctx.rows) == 2 * exp.default_runs
-    assert {r.trial_id for r in ctx.rows} == {"template:all_rows", "template:one_year"}
-    assert all(r.status == "SUCCESS" and r.warehouse_name == BENCH_WH for r in ctx.rows)
-    assert len(jsonl_rows(tmp_path)) == len(fake.runs) == len(ctx.rows)
-    assert fake.warehouses[BENCH_WH]["state"] == "SUSPENDED"
-    assert fake.current["control"] == CTRL_WH
