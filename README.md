@@ -7,7 +7,8 @@ A Python runner executes the experiments and writes metrics to tables in Snowfla
 Grafana reads views over those tables. Nothing on the web starts queries, so trial credits
 can't be burned by accident and every measurement runs under controlled conditions.
 
-> **Status:** project skeleton. The runner, experiments and SQL are being built incrementally.
+> **Status:** the runner, `ctx` and results schema are built and can be tested end to end
+> against Snowflake. The experiments are being written; the CLI comes next.
 
 ## Planned experiments
 
@@ -58,7 +59,7 @@ example experiment with every part explained, plus the rules all experiments fol
 with a worked example, and [`snowbench/README.md`](snowbench/README.md) is the reference for
 `ctx`, the object experiments use to run SQL.
 
-The runner will be designed around what the experiment classes need.
+The runner (`snowbench/runner.py`) runs them; you never call it from an experiment.
 
 ## Repository layout
 
@@ -66,7 +67,7 @@ The runner will be designed around what the experiment classes need.
 snowbench/            Python package: runner, CLI, experiments/ (Ryan)
 sql/                  account setup, results schema (the contract with the dashboards)
 scripts/              helper scripts (key pairs, fake data)
-tests/                offline tests against a fake Snowflake (pytest -q)
+tests/                tests on a fake Snowflake (pytest -q); add --snowflake for the real one
 results/              local JSONL logs of each batch (git-ignored)
 grafana/              dashboard JSON exports (teammates)
 docs/                 report drafts and findings (teammates)
@@ -76,13 +77,42 @@ docs/                 report drafts and findings (teammates)
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: .venv\Scriptsctivate
 pip install -r requirements.txt
 pytest -q
 ```
 
-Python 3.11+ (CI uses 3.11). Copy `.env.example` to `.env` for Snowflake settings once the
-runner exists. Never commit `.env` or private keys; `.gitignore` covers them.
+Python 3.11+ (CI uses 3.11). That's all the offline tests need. To run against Snowflake
+(done once per account, by whoever administers it):
+
+1. **Sign in** to Snowsight as a user with ACCOUNTADMIN.
+2. **Make a key pair** for the runner: `python scripts/make_keypair.py runner`. It writes
+   `keys/runner_rsa_key.p8` (the private key; git-ignored, never share it) and prints the public
+   key.
+3. **Set up the account:** paste the public key into `RSA_PUBLIC_KEY` in
+   [`sql/00_account_setup.sql`](sql/00_account_setup.sql), uncomment the
+   `GRANT ROLE SNOWBENCH_ROLE TO USER <your_login_name>` line with your login, and run the
+   script in a Snowsight worksheet. It creates the runner's role, user and control warehouse,
+   and a resource monitor that suspends everything at 100 credits. Leave the Grafana user's
+   `<PASTE_GRAFANA_PUBLIC_KEY>` until the dashboards need it (`make_keypair.py grafana`).
+4. **Create the results tables:** run [`sql/01_results_schema.sql`](sql/01_results_schema.sql)
+   in a worksheet. It's safe to re-run.
+5. **Point the runner at the account:** copy `.env.example` to `.env` and set
+   `SNOWFLAKE_ACCOUNT` (Snowsight: account menu > "Connect a tool to Snowflake"). The other
+   defaults match the scripts.
+6. **Check it end to end:**
+
+   ```bash
+   pytest -v --snowflake tests/test_snowflake.py      # ctx against Snowflake
+   pytest -v --snowflake tests/test_experiments.py    # every experiment: runner -> ctx -> Snowflake
+   ```
+
+   The first takes a few minutes of XS warehouse time (well under 0.1 credits). The second runs
+   every trial of every experiment once; add `-k <id>` for one experiment. Test batches are
+   deleted from the results tables afterwards.
+
+Never commit `.env` or private keys; `.gitignore` covers them.
 
 CI (`.github/workflows/tests.yml`) runs `pytest -q` on every push and pull request. It needs
-no Snowflake account or secrets, and no test may need one.
+no Snowflake account or secrets. Tests marked `snowflake` use the real account in `.env` and
+spend credits, so they only run with `pytest --snowflake`, which CI never passes.

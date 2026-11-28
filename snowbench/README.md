@@ -167,8 +167,9 @@ current warehouse, so `ensure()` switches the control session back to its own. A
 
 ## Trying it by hand
 
-You can drive `ctx` from a Python shell before the runner exists. This runs real queries on an
-XS warehouse, so it uses a few credits.
+You can run an experiment from a Python shell before the CLI exists. This runs real queries on
+an XS warehouse, so it uses a few credits. The README's [Setup](../README.md#setup) covers the
+account side.
 
 1. Copy `.env.example` to `.env` and fill in the account and key settings.
 2. Check the connection:
@@ -177,35 +178,37 @@ XS warehouse, so it uses a few credits.
    python -c "from snowbench.executor import connect; print(connect('bench').execute('SELECT CURRENT_USER(), CURRENT_ROLE()'))"
    ```
 
-3. Run one trial of an experiment once:
+3. Run every trial of an experiment once:
 
    ```python
    from snowbench.context import open_context
    from snowbench.experiments._template import TemplateExperiment
+   from snowbench.runner import run_batch
 
    exp = TemplateExperiment()
    with open_context(exp, to_snowflake=False) as ctx:   # save to the JSONL file only
-       exp.setup(ctx)
-       try:
-           trial = exp.trials()[0]
-           ctx.trial, ctx.run_number = trial, 1         # normally the runner's job
-           exp.run(ctx, trial, 1)
-       finally:
-           exp.teardown(ctx)                             # suspend, even if run() failed
+       run_batch(exp, ctx, runs=1)
 
-   row = ctx.rows[-1]
-   print(row.status, row.execution_ms, row.bytes_scanned, row.query_id)
+   for row in ctx.rows:
+       print(row.trial_id, row.status, row.execution_ms, row.bytes_scanned, row.query_id)
    ```
 
-The row is also in `results/<batch_id>.jsonl`. To check the numbers, find the query ID in
+The rows are also in `results/<batch_id>.jsonl`. To check the numbers, find the query ID in
 Snowsight's query history and compare with its query profile.
 
-Leaving out `to_snowflake=False` also inserts the row into `SNOWBENCH.RESULTS.RUNS`, which has
-to exist first (the results schema SQL creates it). The dashboard views join `RUNS` to
-`EXPERIMENTS`, `TRIALS` and `BATCHES`, so a row inserted by hand won't show up in Grafana until
-the runner writes those tables too.
+To check `ctx` itself against your account (connection, metrics, query tags, warehouse
+commands, the `RUNS` insert), run `pytest -v --snowflake tests/test_snowflake.py`. It uses a
+few minutes of XS warehouses and drops the ones it creates.
+
+Leaving out `to_snowflake=False` writes the batch to the results tables too, and it shows up on
+the dashboards as the newest batch. Do that only for batches you mean to keep.
 
 ## Testing an experiment offline
+
+[`tests/test_experiments.py`](../tests/test_experiments.py) already runs every experiment
+through the runner and `ctx` this way, on a fake Snowflake, and checks the template's rules (`pytest -v tests/test_experiments.py`).
+Write your own test only for checks specific to your experiment. Add `--snowflake` to run the
+same checks on the real account (see [`experiments/README.md`](experiments/README.md#checking-your-experiment)).
 
 [`tests/fakes.py`](../tests/fakes.py) has `FakeSnowflake`, which pretends to be Snowflake well
 enough to drive `ctx`. Tests that use it need no account, so they run in CI:
@@ -213,6 +216,7 @@ enough to drive `ctx`. Tests that use it need no account, so they run in CI:
 ```python
 # tests/test_my_experiment.py
 from snowbench.experiments.my_experiment import MyExperiment
+from snowbench.runner import run_batch
 
 from .fakes import FakeSnowflake, make_context
 
@@ -220,11 +224,7 @@ from .fakes import FakeSnowflake, make_context
 def test_my_experiment_runs(tmp_path):
     fake, exp = FakeSnowflake(), MyExperiment()
     ctx = make_context(fake, tmp_path, experiment_id=exp.id)
-    exp.setup(ctx)
-    for trial in exp.trials():
-        ctx.trial, ctx.run_number = trial, 1
-        exp.run(ctx, trial, 1)
-    exp.teardown(ctx)
+    run_batch(exp, ctx, runs=1)
 
     assert all(r.status == "SUCCESS" for r in ctx.rows)
     assert fake.warehouses[exp.warehouse_for(None)]["state"] == "SUSPENDED"
@@ -234,36 +234,45 @@ def test_my_experiment_runs(tmp_path):
 test what your experiment sends and saves, not the numbers. Its docstring lists the SQL it
 understands.
 
-## For the runner
+## The runner
 
-`open_context()` builds a `ctx` for one batch:
+`open_context()` builds a `ctx` for one batch, and `run_batch()` (in [`runner.py`](runner.py))
+runs the batch through it:
 
 ```python
 from snowbench.context import open_context
+from snowbench.runner import run_batch
 
 with open_context(exp) as ctx:
-    exp.setup(ctx)
-    try:
-        for run_number in range(1, runs + 1):
-            for trial in exp.trials():
-                if exp.cold_each_run:
-                    ctx.warehouses.make_cold(exp.warehouse_for(trial))
-                ctx.trial, ctx.run_number = trial, run_number
-                exp.run(ctx, trial, run_number)
-    finally:
-        exp.teardown(ctx)
+    run_batch(exp, ctx, runs=3, is_official=False, notes=None)
 ```
 
-- It reads `.env` and raises `ConfigError` (from `snowbench.config`) naming any missing setting.
-- It opens the control session on `SNOWBENCH_CONTROL_WAREHOUSE`, and the bench session with no
-  warehouse and the result cache set by the experiment's `result_cache` (off unless the
-  experiment tests it).
-- It saves rows to the JSONL file, then the `RUNS` table. `to_snowflake=False` gives JSONL only.
-- It makes a batch ID like `template-20261126T140000Z-a1b2c3`, unless one is passed in.
-- `ctx.rows` holds every row saved so far in the batch.
+`open_context()`:
 
-Not handled by `ctx`, and still the runner's job: writing the `EXPERIMENTS`, `TRIALS` and
-`BATCHES` rows, the order of runs, and what happens when `run()` raises.
+- reads `.env` and raises `ConfigError` (from `snowbench.config`) naming any missing setting,
+- opens the control session on `SNOWBENCH_CONTROL_WAREHOUSE`, and the bench session with no
+  warehouse and the result cache set by the experiment's `result_cache` (off unless the
+  experiment tests it),
+- saves rows to the JSONL file, then the results tables. `to_snowflake=False` gives JSONL only,
+- makes a batch ID like `template-20261126T140000Z-a1b2c3`, unless one is passed in.
+
+`run_batch()`:
+
+1. writes the experiment and its trials to `EXPERIMENTS` and `TRIALS` (updating them if they
+   exist), and a `BATCHES` row with status `RUNNING`, the params, the git commit and `notes`.
+   The dashboard views join every `RUNS` row to these, so without them no run would show up,
+2. calls `setup()`, then `run()` for every trial, interleaved: run 1 of every trial, then
+   run 2, and so on, so drift over the batch is spread across trials. With
+   `cold_each_run = True` it calls `ctx.warehouses.make_cold()` before each run,
+3. calls `teardown()` even if something failed,
+4. sets the batch's status: `SUCCESS`, `FAILED` if `setup()`, `run()` or `teardown()` raised
+   (the exception is re-raised), or `CANCELLED` on Ctrl+C. Rows measured before a failure are
+   kept,
+5. returns `ctx.rows`, every row saved in the batch.
+
+`runs` defaults to the experiment's `default_runs`. `is_official=True` marks the batch the
+report uses; the dashboards show the newest official batch, or the newest successful one if
+none is official.
 
 ## Troubleshooting
 
@@ -278,3 +287,4 @@ Not handled by `ctx`, and still the runner's job: writing the `EXPERIMENTS`, `TR
 | warning `GET_QUERY_OPERATOR_STATS failed` | the partition, cache and spilling fields are empty. Usually the role lacks MONITOR on that warehouse (ones `ensure()` created are fine) |
 | `TimeoutError: warehouse ... still ... after 120s` | the suspend didn't finish; check the warehouse in Snowsight |
 | `ConfigError: ...` | `.env` is missing a setting; the message names it |
+| batch `FAILED` in `BATCHES` | `setup()`, `run()` or `teardown()` raised; the traceback says which. Rows measured before it are kept |

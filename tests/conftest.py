@@ -14,6 +14,13 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "snowflake: uses the real Snowflake account in .env")
 
 
+@pytest.fixture(scope="session")
+def settings():
+    """.env, for the snowflake tests."""
+    from snowbench.config import Settings
+    return Settings.from_env()
+
+
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--snowflake"):
         return

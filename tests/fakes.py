@@ -9,6 +9,8 @@ statement and the session that ran it. It understands just enough SQL to drive c
   CREATE/ALTER/DROP WAREHOUSE  -> per-warehouse state and size
   SHOW WAREHOUSES LIKE '...'   -> every warehouse matching the pattern ("_" is a wildcard)
   INSERT INTO ...RUNS          -> a dict per row in `runs`
+  MERGE INTO ...EXPERIMENTS / TRIALS, INSERT INTO / UPDATE ...BATCHES
+                               -> `experiments`, `trials` and `batches`, dicts keyed by id
 
 It also copies the Snowflake behaviour ctx's rules exist for: both sessions start on the
 user's default warehouse (the control one), CREATE WAREHOUSE makes the new warehouse current
@@ -23,7 +25,7 @@ from typing import Any
 from snowbench.context import RunContext
 from snowbench.executor import QueryError, QueryResult
 from snowbench.metrics import Metrics
-from snowbench.results import JsonlStore, SnowflakeStore
+from snowbench.results import JsonlStore, ResultTables, SnowflakeStore
 from snowbench.warehouse import Warehouses
 
 CTRL_WH = "SNOWBENCH_CTRL_WH"
@@ -71,6 +73,9 @@ class FakeSnowflake:
     warehouses: dict[str, dict] = field(default_factory=dict)
     queries: dict[str, _Query] = field(default_factory=dict)
     runs: list[dict] = field(default_factory=list)
+    experiments: dict[str, dict] = field(default_factory=dict)
+    trials: dict[str, dict] = field(default_factory=dict)
+    batches: dict[str, dict] = field(default_factory=dict)
 
     def __post_init__(self):
         self.current = {"bench": CTRL_WH, "control": CTRL_WH}
@@ -125,6 +130,22 @@ class FakeSnowflake:
             columns = re.search(r"\(([^)]*)\) SELECT", s).group(1).split(", ")
             self.runs.append(dict(zip(columns, params)))
             return QueryResult("q-insert")
+        if u.startswith("MERGE INTO"):
+            # the values are the USING subquery's "%s AS NAME" columns, in order
+            names = re.findall(r"%s\) AS (\w+)|%s AS (\w+)", s)
+            row = {(a or b).lower(): v for (a, b), v in zip(names, params)}
+            table, key = ((self.trials, "trial_id") if ".TRIALS " in u
+                          else (self.experiments, "experiment_id"))
+            table.setdefault(row[key], {}).update(row)
+            return QueryResult("q-merge")
+        if u.startswith("INSERT INTO") and ".BATCHES " in u:
+            columns = re.search(r"\(([^)]*)\) SELECT", s).group(1).lower().split(", ")
+            row = dict(zip(columns, params))          # STARTED_AT is CURRENT_TIMESTAMP()
+            self.batches[row["batch_id"]] = {**row, "finished": False}
+            return QueryResult("q-insert")
+        if u.startswith("UPDATE") and ".BATCHES " in u:
+            self.batches[params[1]].update(status=params[0], finished=True)
+            return QueryResult("q-update")
         if session == "bench" and u.startswith(("SELECT", "WITH")):
             return self._bench_query(s)
         return QueryResult(None)
@@ -204,4 +225,5 @@ def make_context(fake: FakeSnowflake, results_dir, experiment_id: str = "templat
                       metrics=Metrics(fake.control, "SNOWBENCH", timeout_s=metrics_timeout_s),
                       stores=[JsonlStore(results_dir),
                               SnowflakeStore(fake.control, "SNOWBENCH", "RESULTS")],
-                      batch_id=batch_id, experiment_id=experiment_id, control=fake.control)
+                      batch_id=batch_id, experiment_id=experiment_id, control=fake.control,
+                      tables=ResultTables(fake.control, "SNOWBENCH", "RESULTS"))

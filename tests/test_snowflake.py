@@ -11,11 +11,12 @@ import json
 
 import pytest
 
-from snowbench.config import Settings
 from snowbench.context import open_context
 from snowbench.executor import QueryError
 from snowbench.experiment import Experiment, Trial
 from snowbench.results import SnowflakeStore
+
+from .online import require_results_schema
 
 pytestmark = pytest.mark.snowflake
 
@@ -33,11 +34,6 @@ class CtxCheck(Experiment):
 
     def run(self, ctx, trial, run_number):
         pass
-
-
-@pytest.fixture(scope="module")
-def settings():
-    return Settings.from_env()
 
 
 @pytest.fixture(scope="module")
@@ -148,14 +144,7 @@ def test_warehouse_lifecycle(ctx, settings):
 
 
 def test_rows_insert_into_the_runs_table(ctx, settings):
-    try:
-        exists = ctx.control.execute(
-            f"SHOW TABLES LIKE 'RUNS' IN SCHEMA {settings.database}.{settings.schema}").rows
-    except QueryError:
-        exists = []
-    if not exists:
-        pytest.skip(f"no {settings.database}.{settings.schema}.RUNS yet; run the results schema SQL")
-
+    require_results_schema(ctx.control, settings)
     row = ctx.measure(QUERY, extra={"probe": "insert"})
     store = SnowflakeStore(ctx.control, settings.database, settings.schema)
     try:
