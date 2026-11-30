@@ -4,6 +4,7 @@ FakeSnowflake hands out two executors, `bench` and `control`, that share one log
 statement and the session that ran it. It understands just enough SQL to drive ctx:
 
   bench SELECT / WITH          -> a new query id; metrics scale with HASH_AGG column count
+                                  (except history's BYTES_SCANNED, which is TABLE_BYTES)
   QUERY_HISTORY_BY_USER        -> a history row for that id (optionally RUNNING for a while)
   GET_QUERY_OPERATOR_STATS     -> operator totals for that id (optionally failing)
   CREATE/ALTER/DROP WAREHOUSE  -> per-warehouse state and size
@@ -29,6 +30,7 @@ from snowbench.results import JsonlStore, ResultTables, SnowflakeStore
 from snowbench.warehouse import Warehouses
 
 CTRL_WH = "SNOWBENCH_CTRL_WH"
+TABLE_BYTES = 160_000                 # history's BYTES_SCANNED for every query
 HISTORY_SIZE = {"XSMALL": "X-Small", "SMALL": "Small", "MEDIUM": "Medium", "LARGE": "Large",
                 "XLARGE": "X-Large"}
 
@@ -207,12 +209,13 @@ class FakeSnowflake:
             "WAREHOUSE_TYPE": "STANDARD", "START_TIME": None, "END_TIME": None,
             "TOTAL_ELAPSED_TIME": 1100 * n, "COMPILATION_TIME": 100, "EXECUTION_TIME": 1000 * n,
             "QUEUED_PROVISIONING_TIME": 0, "QUEUED_OVERLOAD_TIME": 0,
-            "BYTES_SCANNED": 10_000 * n, "ROWS_PRODUCED": 1,
+            # whole micro-partitions, like Snowflake's history: the same for any columns
+            "BYTES_SCANNED": TABLE_BYTES, "ROWS_PRODUCED": 1,
         }
 
     def _operators(self, qid: str) -> dict:
         n = self._columns(self.queries[qid].sql)
-        return {"PARTITIONS_SCANNED": 40, "PARTITIONS_TOTAL": 50,
+        return {"BYTES_SCANNED": 10_000 * n, "PARTITIONS_SCANNED": 40, "PARTITIONS_TOTAL": 50,
                 "BYTES_SPILLED_LOCAL": 0, "BYTES_SPILLED_REMOTE": 0,
                 "CACHE_WEIGHTED": 0.25 * 10_000 * n, "CACHE_BYTES": 10_000 * n, "CACHE_MAX": 0.25}
 
