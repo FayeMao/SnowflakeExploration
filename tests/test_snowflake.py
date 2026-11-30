@@ -125,6 +125,21 @@ def test_execute_returns_rows_and_raises_on_errors(ctx):
     assert info.value.query_id
 
 
+def test_experiments_can_build_tables_in_the_scratch_schema(ctx, settings):
+    schema = ctx.scratch_schema
+    assert schema == f"{settings.database}.SCRATCH"
+    table = f"{schema}.CTX_CHECK_SCRATCH"
+    try:
+        ctx.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT 1 AS X")   # bench session
+        assert one(ctx.execute(f"SELECT COUNT(*) AS N FROM {table}"))["N"] == 1
+        (found,) = [{k.lower(): v for k, v in r.items()} for r in
+                    ctx.control.execute(f"SHOW TABLES LIKE 'CTX_CHECK_SCRATCH' IN SCHEMA {schema}").rows]
+        assert found["kind"] == "TRANSIENT" and str(found["retention_time"]) == "0"
+    finally:
+        ctx.execute(f"DROP TABLE IF EXISTS {table}")
+    assert not ctx.control.execute(f"SHOW TABLES LIKE 'CTX_CHECK_SCRATCH' IN SCHEMA {schema}").rows
+
+
 def test_warehouse_lifecycle(ctx, settings):
     wh = ctx.warehouses
 

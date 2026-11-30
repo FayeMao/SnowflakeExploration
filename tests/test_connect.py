@@ -167,6 +167,7 @@ def test_open_context_wires_both_sessions(opened, tmp_path):
     assert ctx.warehouses.control is fake.control and ctx.metrics.control is fake.control
     assert [type(s) for s in ctx.stores] == [JsonlStore, SnowflakeStore]
     assert re.fullmatch(r"template-\d{8}T\d{6}Z-[0-9a-f]{6}", ctx.batch_id)
+    assert ctx.scratch == f"{SETTINGS.database}.SCRATCH"
 
 
 def test_open_context_options(opened, tmp_path):
