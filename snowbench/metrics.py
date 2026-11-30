@@ -1,8 +1,14 @@
 """Turn a query ID into numbers. Every lookup runs on the control session.
 
 Two sources, because neither has everything:
-  QUERY_HISTORY_BY_USER     timings, bytes scanned, rows, warehouse size, status
-  GET_QUERY_OPERATOR_STATS  partitions scanned/total, % read from cache, bytes spilled
+  QUERY_HISTORY_BY_USER     timings, rows, warehouse size, status
+  GET_QUERY_OPERATOR_STATS  bytes scanned, partitions scanned/total, % read from cache,
+                            bytes spilled
+
+Bytes scanned comes from the table scans' operator stats: history's BYTES_SCANNED counts
+whole micro-partitions (on SNOWFLAKE_SAMPLE_DATA, the same number whichever columns a query
+reads), while the scans report the column data actually read. History's number is the
+fallback when operator stats aren't available.
 
 Check it by hand: measure one query, then compare the numbers with its query profile in
 Snowsight.
@@ -50,10 +56,11 @@ FROM TABLE({database}.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(RESULT_LIMIT => 1
 WHERE QUERY_ID = %s
 """
 
-# One row per operator, summed over the query. The aliases in the first four lines are
+# One row per operator, summed over the query. The aliases in the first five lines are
 # RunRow field names; the CACHE_ ones feed pct_scanned_from_cache().
 _OPERATOR_SQL = """
 SELECT
+  SUM(operator_statistics:io:bytes_scanned::NUMBER)                      AS BYTES_SCANNED,
   SUM(operator_statistics:pruning:partitions_scanned::NUMBER)            AS PARTITIONS_SCANNED,
   SUM(operator_statistics:pruning:partitions_total::NUMBER)              AS PARTITIONS_TOTAL,
   SUM(operator_statistics:spilling:bytes_spilled_local_storage::NUMBER)  AS BYTES_SPILLED_LOCAL,
@@ -65,7 +72,8 @@ SELECT
   MAX(operator_statistics:io:percentage_scanned_from_cache::FLOAT)       AS CACHE_MAX
 FROM TABLE(GET_QUERY_OPERATOR_STATS(%s))
 """
-_OPERATOR_FIELDS = ("PARTITIONS_SCANNED", "PARTITIONS_TOTAL",
+# Applied after the history fields, so BYTES_SCANNED here replaces history's.
+_OPERATOR_FIELDS = ("BYTES_SCANNED", "PARTITIONS_SCANNED", "PARTITIONS_TOTAL",
                     "BYTES_SPILLED_LOCAL", "BYTES_SPILLED_REMOTE")
 
 
