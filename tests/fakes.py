@@ -229,4 +229,5 @@ def make_context(fake: FakeSnowflake, results_dir, experiment_id: str = "templat
                       stores=[JsonlStore(results_dir),
                               SnowflakeStore(fake.control, "SNOWBENCH", "RESULTS")],
                       batch_id=batch_id, experiment_id=experiment_id, control=fake.control,
-                      tables=ResultTables(fake.control, "SNOWBENCH", "RESULTS"))
+                      tables=ResultTables(fake.control, "SNOWBENCH", "RESULTS"),
+                      scratch="SNOWBENCH.SCRATCH")
