@@ -8,11 +8,10 @@ How to use it:
 The example compares aggregating every LINEITEM row with aggregating one year of them.
 It's only there to show the shape; replace it with your design.
 
-About ctx: the runner passes it in, and the runner will be built around what experiments
-need. This template uses ctx.measure(), ctx.execute(), ctx.use_warehouse(),
-ctx.warehouses.ensure() and ctx.warehouses.suspend(). If your design needs something else
-from Snowflake (e.g. resizing a warehouse mid-run), write the call you'd want, add a comment
-saying what it should do, and tell Ryan.
+About ctx: the runner passes it in, and ctx grows with what experiments need. This
+template uses ctx.measure(), ctx.execute(), ctx.use_warehouse(), ctx.warehouses.ensure()
+and ctx.warehouses.suspend(); snowbench/README.md lists everything ctx can do. If your design needs something else from Snowflake (e.g. resizing a warehouse
+mid-run), write the call you'd want, add a comment saying what it should do, and tell Ryan.
 
 Replace this docstring with the experiment's own, in this shape:
 
