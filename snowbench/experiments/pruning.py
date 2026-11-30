@@ -22,6 +22,8 @@ from ..experiment import Experiment, Trial
 
 # Params end up in SQL text, so only accept known values.
 SCALES = ("TPCH_SF1", "TPCH_SF10", "TPCH_SF100", "TPCH_SF1000")
+# The sizes ctx.warehouses accepts.
+WAREHOUSE_SIZES = ("XS", "S", "M", "L", "XL")
 
 # Physical layouts of the two copies: name -> ORDER BY used when writing the table.
 # The hash order is deterministic, so every batch builds the same "shuffled" table.
@@ -60,6 +62,8 @@ class PruningExperiment(Experiment):
         if scale not in SCALES:
             raise ValueError(f"scale must be one of {SCALES}, not {scale!r}")
         size = self.params["warehouse_size"]
+        if size not in WAREHOUSE_SIZES:
+            raise ValueError(f"warehouse_size must be one of {WAREHOUSE_SIZES}, not {size!r}")
 
         # Order keys go up to 6,000,000 * SF, so this keeps ~1.25% of rows, close to
         # the one-month date filter. Order keys are unrelated to ship date.
@@ -96,6 +100,8 @@ class PruningExperiment(Experiment):
         return f"{ctx.scratch_schema}.PRUNING_LINEITEM_{self.params['scale']}_{layout.upper()}"
 
     def setup(self, ctx: Any) -> None:
+        # Reject bad params before creating a warehouse or building any table.
+        self.trials()
         wh = self.warehouse_for(None)
         ctx.warehouses.ensure(wh, self.params["warehouse_size"])
         ctx.use_warehouse(wh)
