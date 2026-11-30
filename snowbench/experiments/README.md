@@ -18,7 +18,8 @@ questions that the runner asks:
 | `teardown(ctx)` | How do I clean up afterwards? |
 
 `ctx` is the runner's handle to Snowflake. The experiment says *what* to run, and the runner
-does the connecting, timing and saving.
+does the connecting, timing and saving. [`../README.md`](../README.md) lists everything `ctx` can
+do.
 
 ## What the runner does with it
 
@@ -119,10 +120,40 @@ A run that saves several measurements needs them. `resize_live` is the example: 
 `steps=("in_flight", "resize", "after_resize")` and pass `step=` to each `ctx.measure()`. They
 become separate lines on the dashboard.
 
+## Checking your experiment
+
+```bash
+pytest -v tests/test_experiments.py
+```
+
+This finds every experiment in this folder and runs it through the runner, against a fake
+Snowflake (no account needed, and CI runs it too). It checks that:
+
+- the `id` matches the file name, and `name`, `claim` and `hypothesis` are filled in,
+- trial labels are unique and lowercase, and each `config` can be saved as JSON,
+- nothing imports the Snowflake connector,
+- every run measures each of its trial's steps exactly once, on the bench warehouse,
+- `teardown()` leaves no warehouse running.
+
+The fake accepts any SQL and makes up the numbers, so to check your SQL actually works, run
+the same test against the real account in `.env`:
+
+```bash
+pytest -v --snowflake tests/test_experiments.py -k <id>
+```
+
+That runs every trial of your experiment once, through the real runner and `ctx`, into the
+results tables. It checks the same things, plus that every query succeeded, its metrics came
+back from query history, and the runs show up in the dashboard views (`V_RUNS`,
+`V_TRIAL_SUMMARY`). The test batch is deleted afterwards, so it never reaches the dashboards.
+It spends real credits, so leave out `-k` only when you mean to run them all. CI never runs it.
+The README's [Setup](../../README.md#setup) lists what the account needs first.
+
 ## Needing something `ctx` doesn't have yet
 
-The runner is being designed around what experiments need. The template uses five `ctx` calls:
-`measure`, `execute`, `use_warehouse`, `warehouses.ensure` and `warehouses.suspend`.
+`ctx` grows with what experiments need. The template uses five `ctx` calls:
+`measure`, `execute`, `use_warehouse`, `warehouses.ensure` and `warehouses.suspend`. The
+[`ctx` reference](../README.md) lists the rest.
 
 If your design needs something else, such as resizing a warehouse mid-run for `resize_live`,
 write the call you'd want, add a comment saying what it should do, and tell Ryan.
