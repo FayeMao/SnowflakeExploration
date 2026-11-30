@@ -94,6 +94,13 @@ def test_warm_rerun_uses_the_warehouse_cache_not_the_result_cache(ctx):
         "not a 0-1 fraction")
 
 
+def test_bytes_scanned_counts_only_the_columns_read(ctx):
+    # Query history reports the same bytes whichever columns are read; the scans don't.
+    one = ctx.measure(f"SELECT HASH_AGG(L_ORDERKEY) FROM {LINEITEM}")
+    every = ctx.measure(f"SELECT HASH_AGG(*) FROM {LINEITEM}")
+    assert 0 < one.bytes_scanned < every.bytes_scanned / 4, (one.bytes_scanned, every.bytes_scanned)
+
+
 def test_query_tag_is_in_query_history(ctx, settings):
     row = ctx.measure(QUERY)
     hist = one(ctx.control.execute(
