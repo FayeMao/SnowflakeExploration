@@ -14,6 +14,7 @@ PYTEST_NOTE = "pytest --snowflake test batch; deleted by the test"
 
 TABLES = {"EXPERIMENTS", "TRIALS", "BATCHES", "RUNS"}
 VIEWS = {"V_RUNS", "V_TRIAL_SUMMARY", "V_CURRENT_BATCH", "V_CURRENT_SUMMARY"}
+CREATE_SCHEMA = "python scripts/run_sql.py sql/01_results_schema.sql"
 
 
 def rows(session: Executor, sql: str, params: Any = None) -> list[dict]:
@@ -31,11 +32,10 @@ def require_results_schema(control: Executor, settings: Settings) -> None:
         found = ({r["NAME"] for r in rows(control, f"SHOW TABLES IN SCHEMA {schema}")}
                  | {r["NAME"] for r in rows(control, f"SHOW VIEWS IN SCHEMA {schema}")})
     except QueryError as exc:
-        pytest.fail(f"can't read {schema} ({exc}); run sql/01_results_schema.sql as SNOWBENCH_ROLE")
+        pytest.fail(f"can't read {schema} ({exc}); run {CREATE_SCHEMA}")
     missing = (TABLES | VIEWS) - found
     if missing:
-        pytest.fail(f"{schema} is missing {sorted(missing)}; run sql/01_results_schema.sql "
-                    "as SNOWBENCH_ROLE")
+        pytest.fail(f"{schema} is missing {sorted(missing)}; run {CREATE_SCHEMA}")
 
 
 def delete_test_batches(control: Executor, settings: Settings, experiment_id: str) -> None:

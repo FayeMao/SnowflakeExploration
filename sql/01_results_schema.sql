@@ -2,7 +2,10 @@
 -- snowbench results schema. THIS IS THE CONTRACT WITH THE DASHBOARD SIDE.
 -- Column names are what the Grafana panels query. Any change (new table, view, column,
 -- rename) needs agreement from both the runner owner (Ryan) and the dashboard owners.
--- Run as SNOWBENCH_ROLE after 00_account_setup.sql. Idempotent: safe to re-run.
+-- Run as SNOWBENCH_ROLE after 00_account_setup.sql. Idempotent: safe to re-run. Easiest is
+-- as the runner, from the repo root:   python scripts/run_sql.py sql/01_results_schema.sql
+-- (In Snowsight, select all before Run: Run alone only executes the statement under the
+-- cursor, and your login needs SNOWBENCH_ROLE.)
 -- =====================================================================================
 USE ROLE SNOWBENCH_ROLE;
 USE WAREHOUSE SNOWBENCH_CTRL_WH;
@@ -127,9 +130,9 @@ CREATE OR REPLACE VIEW V_CURRENT_SUMMARY AS
 SELECT s.* FROM V_TRIAL_SUMMARY s JOIN V_CURRENT_BATCH c USING (EXPERIMENT_ID, BATCH_ID);
 
 -- ---- Read access for Grafana -------------------------------------------------------
+-- The future grants in 00_account_setup.sql already cover new objects (they need
+-- ACCOUNTADMIN); these cover objects that existed before them.
 GRANT USAGE ON DATABASE SNOWBENCH TO ROLE SNOWBENCH_READER;
 GRANT USAGE ON SCHEMA SNOWBENCH.RESULTS TO ROLE SNOWBENCH_READER;
 GRANT SELECT ON ALL TABLES IN SCHEMA SNOWBENCH.RESULTS TO ROLE SNOWBENCH_READER;
 GRANT SELECT ON ALL VIEWS  IN SCHEMA SNOWBENCH.RESULTS TO ROLE SNOWBENCH_READER;
-GRANT SELECT ON FUTURE TABLES IN SCHEMA SNOWBENCH.RESULTS TO ROLE SNOWBENCH_READER;
-GRANT SELECT ON FUTURE VIEWS  IN SCHEMA SNOWBENCH.RESULTS TO ROLE SNOWBENCH_READER;
