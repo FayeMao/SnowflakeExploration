@@ -15,7 +15,7 @@ from snowbench.experiment import Trial
 from snowbench.metrics import estimate_credits, pct_scanned_from_cache
 from snowbench.results import JsonlStore, RunRow, SnowflakeStore
 
-from .fakes import CTRL_WH, FakeSnowflake, make_context
+from .fakes import CTRL_WH, TABLE_BYTES, FakeSnowflake, make_context
 
 BENCH_WH = "SNOWBENCH_WH_TEMPLATE"
 SQL = "SELECT HASH_AGG(L_ORDERKEY, L_PARTKEY) FROM LINEITEM"
@@ -133,8 +133,16 @@ def test_operator_stats_failure_keeps_the_history_metrics(ctx, fake, caplog):
     with caplog.at_level(logging.WARNING):
         row = ctx.measure(SQL)
     assert row.execution_ms == 2000
+    assert row.bytes_scanned == TABLE_BYTES                    # history's, as the fallback
     assert row.partitions_scanned is None and row.pct_scanned_from_cache is None
     assert "GET_QUERY_OPERATOR_STATS failed" in caplog.text
+
+
+def test_bytes_scanned_comes_from_the_table_scans_not_history(ctx):
+    # History reports whole micro-partitions; the scans report the columns actually read.
+    one = ctx.measure("SELECT HASH_AGG(L_ORDERKEY) FROM LINEITEM")
+    four = ctx.measure("SELECT HASH_AGG(A, B, C, D) FROM LINEITEM")
+    assert (one.bytes_scanned, four.bytes_scanned) == (10_000, 40_000)
 
 
 def test_measure_refuses_bad_calls_before_touching_snowflake(fake, tmp_path):
