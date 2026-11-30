@@ -6,8 +6,8 @@ It ties the pieces together:
   results.py    RunRow, saved to a local JSONL file and the RUNS table; the batch's other rows
   warehouse.py  create / suspend / resume warehouses
 
-Its surface is what experiments call: measure(), execute(), use_warehouse() and
-ctx.warehouses. Add to it when an experiment needs more.
+Its surface is what experiments call: measure(), execute(), use_warehouse(),
+scratch_schema and ctx.warehouses. Add to it when an experiment needs more.
 
 open_context() builds one from .env. The runner (runner.py) then sets ctx.trial and
 ctx.run_number before each exp.run().
@@ -29,6 +29,8 @@ from .metrics import Metrics
 from .results import JsonlStore, ResultTables, RunRow, SnowflakeStore, Store
 from .warehouse import Warehouses, ident
 
+SCRATCH_SCHEMA = "SCRATCH"           # in the results database; see RunContext.scratch_schema
+
 
 @dataclass
 class RunContext:
@@ -41,6 +43,8 @@ class RunContext:
     control: Executor | None = None  # only so close() can close it
     tables: ResultTables | None = None  # the runner's EXPERIMENTS/TRIALS/BATCHES rows; None: JSONL only
     bench_warehouse: str | None = None  # set by use_warehouse()
+    scratch: str | None = None       # "<database>.SCRATCH"; see scratch_schema
+    _scratch_ready: bool = field(default=False, repr=False)
     # the runner sets these two before each exp.run()
     trial: Trial | None = None
     run_number: int = 0
@@ -90,6 +94,23 @@ class RunContext:
         n = ident(name)
         self.bench.execute(f"USE WAREHOUSE {n}")
         self.bench_warehouse = n
+
+    @property
+    def scratch_schema(self) -> str:
+        """Fully qualified schema for tables an experiment builds itself, e.g.
+        f"{ctx.scratch_schema}.MY_TABLE". Created on first use; drop your tables in
+        teardown().
+
+        It's transient with no Time Travel: dropped tables are gone at once instead of being
+        kept (and billed as storage) for Snowflake's 7-day Fail-safe, which adds up when an
+        experiment rebuilds big tables every batch. Nothing in it is backed up."""
+        if self.scratch is None or self.control is None:
+            raise RuntimeError("this ctx has no scratch schema (open it with open_context())")
+        if not self._scratch_ready:
+            self.control.execute(f"CREATE TRANSIENT SCHEMA IF NOT EXISTS {self.scratch} "
+                                 "DATA_RETENTION_TIME_IN_DAYS = 0")
+            self._scratch_ready = True
+        return self.scratch
 
     def close(self) -> None:
         for session in (self.bench, self.control):
@@ -145,4 +166,5 @@ def open_context(experiment: Experiment, batch_id: str | None = None, *,
                       batch_id=batch_id or new_batch_id(experiment.id),
                       experiment_id=experiment.id,
                       control=control,
-                      tables=tables)
+                      tables=tables,
+                      scratch=f"{settings.database}.{SCRATCH_SCHEMA}")

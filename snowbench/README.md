@@ -14,6 +14,7 @@ This page is the reference for `ctx`. To write an experiment, start with
 | `ctx.measure(sql, step=, extra=)` | bench | yes, one row | the query a trial is measuring |
 | `ctx.execute(sql)` | bench | no | priming a cache, creating a table, reading a value back |
 | `ctx.use_warehouse(name)` | bench | no | choosing the warehouse queries run on |
+| `ctx.scratch_schema` | control (once) | no | where to create tables the experiment builds itself |
 | `ctx.warehouses.ensure(name, size)` | control | no | creating a warehouse, or setting its size |
 | `ctx.warehouses.suspend(name)` | control | no | stopping a warehouse (every teardown) |
 | `ctx.warehouses.resume(name)` | control | no | starting it again |
@@ -141,6 +142,25 @@ Call it in `setup()` after `ensure()`, or in `run()` when trials use different w
 
 `measure()` refuses to run until it has been called. Otherwise queries would run on the
 session's default warehouse, which for the runner's Snowflake user is the control warehouse.
+
+## `ctx.scratch_schema`
+
+The fully qualified name of a schema for tables an experiment builds itself (`SNOWBENCH.SCRATCH`),
+e.g. pruning's sorted and shuffled copies of LINEITEM:
+
+```python
+table = f"{ctx.scratch_schema}.PRUNING_LINEITEM_SORTED"
+ctx.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT * FROM {source} ORDER BY L_SHIPDATE")
+...
+ctx.execute(f"DROP TABLE IF EXISTS {table}")      # in teardown()
+```
+
+- It's created the first time it's used, so it needs no setup SQL.
+- Prefix table names with the experiment's id, so experiments never collide.
+- Drop your tables in `teardown()`. They're stored for as long as they exist.
+- It's a transient schema with no Time Travel: a dropped table is gone immediately, rather than
+  kept (and billed as storage) for Snowflake's 7-day Fail-safe. Nothing in it is backed up, so
+  never put results there; those go through `measure()`.
 
 ## `ctx.warehouses`
 

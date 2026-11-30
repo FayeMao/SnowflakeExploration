@@ -33,6 +33,8 @@ Rules every experiment follows:
     Don't use COUNT(*) over a subquery: the optimizer drops the unused columns.
   - teardown() suspends every warehouse the experiment used and drops any it created, so
     nothing keeps burning trial credits.
+  - Tables the experiment builds itself go in ctx.scratch_schema, named after the
+    experiment's id, and teardown() drops them.
   - Keep default_params cheap (XS warehouse, TPCH_SF1 or TPCH_SF10). Bigger configurations
     are run on purpose.
 """
