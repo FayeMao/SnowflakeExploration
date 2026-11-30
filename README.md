@@ -7,8 +7,8 @@ A Python runner executes the experiments and writes metrics to tables in Snowfla
 Grafana reads views over those tables. Nothing on the web starts queries, so trial credits
 can't be burned by accident and every measurement runs under controlled conditions.
 
-> **Status:** the runner, `ctx` and results schema are built and can be tested end to end
-> against Snowflake. The experiments are being written; the CLI comes next.
+> **Status:** the runner, `ctx`, CLI and results schema are built and tested end to end against
+> Snowflake. `columnar`, `caching`, `pruning` and `scaling_tpch` are implemented.
 
 ## Planned experiments
 
@@ -60,6 +60,32 @@ with a worked example, and [`snowbench/README.md`](snowbench/README.md) is the r
 `ctx`, the object experiments use to run SQL.
 
 The runner (`snowbench/runner.py`) runs them; you never call it from an experiment.
+
+## Running an experiment
+
+Once the account is set up ([Setup](#setup) below):
+
+```bash
+python -m snowbench list                                  # experiments, trials, default params
+python -m snowbench run caching --runs 1 --local          # try it: results/<batch>.jsonl only
+python -m snowbench run caching --param scale=TPCH_SF10 --runs 5 --official   # the batch the report uses
+```
+
+| Option | What it does |
+|---|---|
+| `--runs N` | runs per trial (default: the experiment's `default_runs`) |
+| `--param key=value` | overrides a default param; repeat it for several. Lists are comma-separated: `--param warehouse_sizes=XS,S,M` |
+| `--official` | marks the batch as the one the report uses; the dashboards show the newest official batch per experiment |
+| `--notes "..."` | saved with the batch (why it was run, what changed) |
+| `--local` | saves to `results/<batch>.jsonl` only, never the results tables. Still runs real queries |
+
+It prints each measurement as it's saved and a summary of medians per trial at the end. A
+batch is never overwritten: each run of the command is a new batch. Every query uses real
+credits, so try new params with `--runs 1 --local` first.
+
+Exit codes: `0` the batch finished, `1` it failed (the traceback says why), `2` nothing was
+measured (unknown experiment or param, a `.env` or connection problem, or an experiment that
+isn't implemented yet), `130` cancelled with Ctrl+C (the batch is marked `CANCELLED`).
 
 ## Repository layout
 
