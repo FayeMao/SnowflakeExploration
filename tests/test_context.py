@@ -176,6 +176,23 @@ def test_unsafe_names_never_reach_sql(ctx, fake):
     assert len(fake.log) == before
 
 
+def test_scratch_schema_is_created_once_on_control_and_transient(ctx, fake):
+    assert not any("SCHEMA" in s for s in fake.statements())    # nothing until it's used
+    assert ctx.scratch_schema == "SNOWBENCH.SCRATCH"
+    assert ctx.scratch_schema == "SNOWBENCH.SCRATCH"
+    created = [e for e in fake.log if "SCHEMA" in e.sql]
+    assert [(e.session, e.sql) for e in created] == [
+        ("control", "CREATE TRANSIENT SCHEMA IF NOT EXISTS SNOWBENCH.SCRATCH "
+                    "DATA_RETENTION_TIME_IN_DAYS = 0")]
+
+
+def test_scratch_schema_needs_a_configured_ctx(fake, tmp_path):
+    ctx = make_context(fake, tmp_path)
+    ctx.scratch = None
+    with pytest.raises(RuntimeError, match="no scratch schema"):
+        ctx.scratch_schema
+
+
 def test_close_closes_both_sessions(ctx, fake):
     with ctx:
         pass
