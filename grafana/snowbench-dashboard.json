@@ -5,17 +5,19 @@
     "name": "tacwpm9",
     "namespace": "stacks-1938450",
     "uid": "e0993194-8fa7-4bd4-81d3-3461d765b5f4",
-    "resourceVersion": "2127505244870549504",
-    "generation": 15,
+    "resourceVersion": "2127814049460998144",
+    "generation": 18,
     "creationTimestamp": "2026-11-25T19:43:05Z",
     "labels": {
       "grafana.app/deprecatedInternalID": "4481241866125312"
     },
     "annotations": {
       "grafana.app/createdBy": "user:ag5bmuln5is5cd",
+      "grafana.app/folder": "",
+      "grafana.app/message": "Charts fill the row; show every trial label",
       "grafana.app/saved-from-ui": "Grafana Cloud",
-      "grafana.app/updatedBy": "user:ag5bmuln5is5cd",
-      "grafana.app/updatedTimestamp": "2026-11-30T20:49:12Z"
+      "grafana.app/updatedBy": "service-account:fg5za5nf1sglcc",
+      "grafana.app/updatedTimestamp": "2026-12-01T17:16:16Z"
     }
   },
   "spec": {
@@ -47,8 +49,8 @@
         "kind": "Panel",
         "spec": {
           "id": 1,
-          "title": "Average Query Time by Trial (seconds)",
-          "description": "",
+          "title": "Query time by trial",
+          "description": "Median and average execution time per trial, from the experiment's current batch (newest official, else newest successful).",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -59,26 +61,14 @@
                   "spec": {
                     "query": {
                       "kind": "DataQuery",
-                      "group": "yesoreyeram-infinity-datasource",
+                      "group": "grafana-snowflake-datasource",
                       "version": "v0",
                       "datasource": {
-                        "name": "fg5bmyranzdvkb"
+                        "name": "eg5x3cd88ldkwf"
                       },
                       "spec": {
-                        "columns": [],
-                        "data": "batch_id,experiment_id,trial_id,run_number,started_at,elapsed_ms,bytes_scanned,partitions_scanned,partitions_total,cache_hit_pct\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,1,2026-11-20 14:17:00,940,209073824,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,2,2026-11-20 14:17:40,805,179106943,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,3,2026-11-20 14:18:20,814,180899422,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,4,2026-11-20 14:19:00,773,171778036,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,5,2026-11-20 14:19:40,877,195015869,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,1,2026-11-20 14:20:20,4589,3715668114,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,2,2026-11-20 14:21:00,4080,3303440312,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,3,2026-11-20 14:21:40,4241,3433945814,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,4,2026-11-20 14:22:20,4015,3250839154,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,5,2026-11-20 14:23:00,3619,2930186781,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,1,2026-11-20 17:31:40,902,200563261,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,2,2026-11-20 17:32:20,984,218700435,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,3,2026-11-20 17:33:00,821,182460260,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,4,2026-11-20 17:33:40,989,219799484,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,5,2026-11-20 17:34:20,926,205784623,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,1,2026-11-20 17:35:00,3777,3057621763,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,2,2026-11-20 17:35:40,4634,3751567567,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,3,2026-11-20 17:36:20,4702,3806554426,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,4,2026-11-20 17:37:00,4202,3402136737,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,5,2026-11-20 17:37:40,4597,3721686505,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,1,2026-11-20 14:13:20,5715,3077833537,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,2,2026-11-20 14:14:00,5411,2913883925,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,3,2026-11-20 14:14:40,5907,3180993126,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,4,2026-11-20 14:15:20,5191,2795473590,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,5,2026-11-20 14:16:00,4519,2433588642,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:warm,1,2026-11-20 14:16:40,636,2546904365,1200,1200,90.7\ncaching-20261120T140000Z-30a40f,caching,caching:warm,2,2026-11-20 14:17:20,655,2622208120,1200,1200,91.6\ncaching-20261120T140000Z-30a40f,caching,caching:warm,3,2026-11-20 14:18:00,715,2860348175,1200,1200,92.5\ncaching-20261120T140000Z-30a40f,caching,caching:warm,4,2026-11-20 14:18:40,690,2762368451,1200,1200,88.2\ncaching-20261120T140000Z-30a40f,caching,caching:warm,5,2026-11-20 14:19:20,698,2794560236,1200,1200,95.9\ncaching-20261120T170000Z-185548,caching,caching:cold,1,2026-11-20 17:28:00,5399,2907302181,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,2,2026-11-20 17:28:40,5410,2913351653,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,3,2026-11-20 17:29:20,5973,3216598174,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,4,2026-11-20 17:30:00,5978,3219148793,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,5,2026-11-20 17:30:40,5702,3070794494,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:warm,1,2026-11-20 17:31:20,653,2615499599,1200,1200,93.7\ncaching-20261120T170000Z-185548,caching,caching:warm,2,2026-11-20 17:32:00,596,2385210639,1200,1200,94.4\ncaching-20261120T170000Z-185548,caching,caching:warm,3,2026-11-20 17:32:40,730,2922076499,1200,1200,92.3\ncaching-20261120T170000Z-185548,caching,caching:warm,4,2026-11-20 17:33:20,649,2599533733,1200,1200,93.3\ncaching-20261120T170000Z-185548,caching,caching:warm,5,2026-11-20 17:34:00,649,2596888572,1200,1200,92.2\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,1,2026-11-20 14:26:40,6663,3277009544,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,2,2026-11-20 14:27:20,5355,2633647121,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,3,2026-11-20 14:28:00,6533,3213028631,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,4,2026-11-20 14:28:40,6559,3225829924,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,5,2026-11-20 14:29:20,6769,3329291228,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,1,2026-11-20 14:30:00,1150,250975976,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,2,2026-11-20 14:30:40,1217,265586595,95,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,3,2026-11-20 14:31:20,1080,235828932,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,4,2026-11-20 14:32:00,1169,255108101,92,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,5,2026-11-20 14:32:40,1253,273502558,94,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,1,2026-11-20 17:54:20,5206,2560518234,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,2,2026-11-20 17:55:00,5279,2596389979,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,3,2026-11-20 17:55:40,6798,3343648204,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,4,2026-11-20 17:56:20,5502,2705993243,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,5,2026-11-20 17:57:00,6318,3107324300,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,1,2026-11-20 17:57:40,1120,244390846,100,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,2,2026-11-20 17:58:20,1124,245399833,95,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,3,2026-11-20 17:59:00,1245,271764151,99,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,4,2026-11-20 17:59:40,1193,260440286,97,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,5,2026-11-20 18:00:20,1051,229368822,94,1200,0",
-                        "filters": [],
-                        "format": "table",
-                        "global_query_id": "",
-                        "parser": "backend",
-                        "root_selector": "",
-                        "source": "inline",
-                        "type": "csv",
-                        "url": "",
-                        "url_options": {
-                          "data": "",
-                          "method": "GET"
-                        }
+                        "format": 1,
+                        "rawSql": "SELECT IFF(STEP = 'main', TRIAL_LABEL, TRIAL_LABEL || ' / ' || STEP) AS TRIAL,\n       MEDIAN_EXECUTION_MS AS MEDIAN, AVG_EXECUTION_MS AS AVERAGE\nFROM SNOWBENCH.RESULTS.V_CURRENT_SUMMARY\nWHERE EXPERIMENT_ID = '$experiment'\nORDER BY TRIAL_SORT, STEP"
                       }
                     },
                     "refId": "A",
@@ -86,83 +76,7 @@
                   }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "convertFieldType",
-                  "spec": {
-                    "options": {
-                      "conversions": [
-                        {
-                          "destinationType": "number",
-                          "targetField": "elapsed_ms"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "bytes_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "cache_hit_pct"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_total"
-                        }
-                      ],
-                      "fields": {}
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "filterByValue",
-                  "spec": {
-                    "options": {
-                      "filters": [
-                        {
-                          "config": {
-                            "id": "regex",
-                            "options": {
-                              "value": "${experiment}"
-                            }
-                          },
-                          "fieldName": "experiment_id"
-                        }
-                      ],
-                      "match": "any",
-                      "type": "include"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "groupBy",
-                  "spec": {
-                    "options": {
-                      "fields": {
-                        "elapsed_ms": {
-                          "aggregations": [
-                            "mean"
-                          ],
-                          "operation": "aggregate"
-                        },
-                        "experiment_id": {
-                          "aggregations": []
-                        },
-                        "trial_id": {
-                          "aggregations": [],
-                          "operation": "groupby"
-                        }
-                      }
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
@@ -180,7 +94,7 @@
                   "calcs": [],
                   "displayMode": "list",
                   "placement": "bottom",
-                  "showLegend": false
+                  "showLegend": true
                 },
                 "orientation": "auto",
                 "showValue": "auto",
@@ -190,9 +104,9 @@
                   "mode": "single",
                   "sort": "none"
                 },
-                "xField": "time",
+                "xField": "TRIAL",
                 "xTickLabelRotation": 0,
-                "xTickLabelSpacing": 100
+                "xTickLabelSpacing": 0
               },
               "fieldConfig": {
                 "defaults": {
@@ -211,8 +125,7 @@
                     ]
                   },
                   "color": {
-                    "mode": "fixed",
-                    "fixedColor": "#4e6aea"
+                    "mode": "palette-classic"
                   },
                   "custom": {
                     "axisBorderShow": false,
@@ -246,8 +159,8 @@
         "kind": "Panel",
         "spec": {
           "id": 2,
-          "title": "Average Bytes Scanned by Trial",
-          "description": "",
+          "title": "Average bytes scanned by trial",
+          "description": "Average bytes read from storage per trial (sum of the query's table scans), from the experiment's current batch.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -258,26 +171,14 @@
                   "spec": {
                     "query": {
                       "kind": "DataQuery",
-                      "group": "yesoreyeram-infinity-datasource",
+                      "group": "grafana-snowflake-datasource",
                       "version": "v0",
                       "datasource": {
-                        "name": "fg5bmyranzdvkb"
+                        "name": "eg5x3cd88ldkwf"
                       },
                       "spec": {
-                        "columns": [],
-                        "data": "batch_id,experiment_id,trial_id,run_number,started_at,elapsed_ms,bytes_scanned,partitions_scanned,partitions_total,cache_hit_pct\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,1,2026-11-20 14:17:00,940,209073824,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,2,2026-11-20 14:17:40,805,179106943,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,3,2026-11-20 14:18:20,814,180899422,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,4,2026-11-20 14:19:00,773,171778036,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,5,2026-11-20 14:19:40,877,195015869,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,1,2026-11-20 14:20:20,4589,3715668114,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,2,2026-11-20 14:21:00,4080,3303440312,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,3,2026-11-20 14:21:40,4241,3433945814,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,4,2026-11-20 14:22:20,4015,3250839154,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,5,2026-11-20 14:23:00,3619,2930186781,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,1,2026-11-20 17:31:40,902,200563261,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,2,2026-11-20 17:32:20,984,218700435,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,3,2026-11-20 17:33:00,821,182460260,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,4,2026-11-20 17:33:40,989,219799484,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,5,2026-11-20 17:34:20,926,205784623,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,1,2026-11-20 17:35:00,3777,3057621763,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,2,2026-11-20 17:35:40,4634,3751567567,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,3,2026-11-20 17:36:20,4702,3806554426,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,4,2026-11-20 17:37:00,4202,3402136737,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,5,2026-11-20 17:37:40,4597,3721686505,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,1,2026-11-20 14:13:20,5715,3077833537,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,2,2026-11-20 14:14:00,5411,2913883925,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,3,2026-11-20 14:14:40,5907,3180993126,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,4,2026-11-20 14:15:20,5191,2795473590,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,5,2026-11-20 14:16:00,4519,2433588642,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:warm,1,2026-11-20 14:16:40,636,2546904365,1200,1200,90.7\ncaching-20261120T140000Z-30a40f,caching,caching:warm,2,2026-11-20 14:17:20,655,2622208120,1200,1200,91.6\ncaching-20261120T140000Z-30a40f,caching,caching:warm,3,2026-11-20 14:18:00,715,2860348175,1200,1200,92.5\ncaching-20261120T140000Z-30a40f,caching,caching:warm,4,2026-11-20 14:18:40,690,2762368451,1200,1200,88.2\ncaching-20261120T140000Z-30a40f,caching,caching:warm,5,2026-11-20 14:19:20,698,2794560236,1200,1200,95.9\ncaching-20261120T170000Z-185548,caching,caching:cold,1,2026-11-20 17:28:00,5399,2907302181,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,2,2026-11-20 17:28:40,5410,2913351653,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,3,2026-11-20 17:29:20,5973,3216598174,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,4,2026-11-20 17:30:00,5978,3219148793,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,5,2026-11-20 17:30:40,5702,3070794494,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:warm,1,2026-11-20 17:31:20,653,2615499599,1200,1200,93.7\ncaching-20261120T170000Z-185548,caching,caching:warm,2,2026-11-20 17:32:00,596,2385210639,1200,1200,94.4\ncaching-20261120T170000Z-185548,caching,caching:warm,3,2026-11-20 17:32:40,730,2922076499,1200,1200,92.3\ncaching-20261120T170000Z-185548,caching,caching:warm,4,2026-11-20 17:33:20,649,2599533733,1200,1200,93.3\ncaching-20261120T170000Z-185548,caching,caching:warm,5,2026-11-20 17:34:00,649,2596888572,1200,1200,92.2\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,1,2026-11-20 14:26:40,6663,3277009544,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,2,2026-11-20 14:27:20,5355,2633647121,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,3,2026-11-20 14:28:00,6533,3213028631,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,4,2026-11-20 14:28:40,6559,3225829924,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,5,2026-11-20 14:29:20,6769,3329291228,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,1,2026-11-20 14:30:00,1150,250975976,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,2,2026-11-20 14:30:40,1217,265586595,95,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,3,2026-11-20 14:31:20,1080,235828932,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,4,2026-11-20 14:32:00,1169,255108101,92,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,5,2026-11-20 14:32:40,1253,273502558,94,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,1,2026-11-20 17:54:20,5206,2560518234,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,2,2026-11-20 17:55:00,5279,2596389979,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,3,2026-11-20 17:55:40,6798,3343648204,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,4,2026-11-20 17:56:20,5502,2705993243,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,5,2026-11-20 17:57:00,6318,3107324300,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,1,2026-11-20 17:57:40,1120,244390846,100,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,2,2026-11-20 17:58:20,1124,245399833,95,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,3,2026-11-20 17:59:00,1245,271764151,99,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,4,2026-11-20 17:59:40,1193,260440286,97,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,5,2026-11-20 18:00:20,1051,229368822,94,1200,0",
-                        "filters": [],
-                        "format": "table",
-                        "global_query_id": "",
-                        "parser": "backend",
-                        "root_selector": "",
-                        "source": "inline",
-                        "type": "csv",
-                        "url": "",
-                        "url_options": {
-                          "data": "",
-                          "method": "GET"
-                        }
+                        "format": 1,
+                        "rawSql": "SELECT IFF(STEP = 'main', TRIAL_LABEL, TRIAL_LABEL || ' / ' || STEP) AS TRIAL,\n       AVG_BYTES_SCANNED AS AVG_BYTES\nFROM SNOWBENCH.RESULTS.V_CURRENT_SUMMARY\nWHERE EXPERIMENT_ID = '$experiment'\nORDER BY TRIAL_SORT, STEP"
                       }
                     },
                     "refId": "A",
@@ -285,88 +186,7 @@
                   }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "convertFieldType",
-                  "spec": {
-                    "options": {
-                      "conversions": [
-                        {
-                          "destinationType": "number",
-                          "targetField": "elapsed_ms"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "bytes_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "cache_hit_pct"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_total"
-                        }
-                      ],
-                      "fields": {}
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "filterByValue",
-                  "spec": {
-                    "options": {
-                      "filters": [
-                        {
-                          "config": {
-                            "id": "regex",
-                            "options": {
-                              "value": "${experiment}"
-                            }
-                          },
-                          "fieldName": "experiment_id"
-                        }
-                      ],
-                      "match": "any",
-                      "type": "include"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "groupBy",
-                  "spec": {
-                    "options": {
-                      "fields": {
-                        "bytes_scanned": {
-                          "aggregations": [
-                            "mean"
-                          ],
-                          "operation": "aggregate"
-                        },
-                        "elapsed_ms": {
-                          "aggregations": [
-                            "mean"
-                          ]
-                        },
-                        "experiment_id": {
-                          "aggregations": []
-                        },
-                        "trial_id": {
-                          "aggregations": [],
-                          "operation": "groupby"
-                        }
-                      }
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
@@ -394,13 +214,13 @@
                   "mode": "single",
                   "sort": "none"
                 },
-                "xField": "time",
+                "xField": "TRIAL",
                 "xTickLabelRotation": 0,
-                "xTickLabelSpacing": 100
+                "xTickLabelSpacing": 0
               },
               "fieldConfig": {
                 "defaults": {
-                  "unit": "bytes",
+                  "unit": "decbytes",
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
@@ -450,7 +270,7 @@
         "kind": "Panel",
         "spec": {
           "id": 3,
-          "title": "Raw Runs",
+          "title": "Runs in the current batch",
           "description": "",
           "links": [],
           "data": {
@@ -462,26 +282,14 @@
                   "spec": {
                     "query": {
                       "kind": "DataQuery",
-                      "group": "yesoreyeram-infinity-datasource",
+                      "group": "grafana-snowflake-datasource",
                       "version": "v0",
                       "datasource": {
-                        "name": "fg5bmyranzdvkb"
+                        "name": "eg5x3cd88ldkwf"
                       },
                       "spec": {
-                        "columns": [],
-                        "data": "batch_id,experiment_id,trial_id,run_number,started_at,elapsed_ms,bytes_scanned,partitions_scanned,partitions_total,cache_hit_pct\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,1,2026-11-20 14:17:00,940,209073824,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,2,2026-11-20 14:17:40,805,179106943,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,3,2026-11-20 14:18:20,814,180899422,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,4,2026-11-20 14:19:00,773,171778036,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:1_col,5,2026-11-20 14:19:40,877,195015869,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,1,2026-11-20 14:20:20,4589,3715668114,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,2,2026-11-20 14:21:00,4080,3303440312,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,3,2026-11-20 14:21:40,4241,3433945814,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,4,2026-11-20 14:22:20,4015,3250839154,1200,1200,0\ncolumnar-20261120T140000Z-3185c3,columnar,columnar:all_cols,5,2026-11-20 14:23:00,3619,2930186781,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,1,2026-11-20 17:31:40,902,200563261,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,2,2026-11-20 17:32:20,984,218700435,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,3,2026-11-20 17:33:00,821,182460260,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,4,2026-11-20 17:33:40,989,219799484,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:1_col,5,2026-11-20 17:34:20,926,205784623,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,1,2026-11-20 17:35:00,3777,3057621763,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,2,2026-11-20 17:35:40,4634,3751567567,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,3,2026-11-20 17:36:20,4702,3806554426,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,4,2026-11-20 17:37:00,4202,3402136737,1200,1200,0\ncolumnar-20261120T170000Z-94ca02,columnar,columnar:all_cols,5,2026-11-20 17:37:40,4597,3721686505,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,1,2026-11-20 14:13:20,5715,3077833537,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,2,2026-11-20 14:14:00,5411,2913883925,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,3,2026-11-20 14:14:40,5907,3180993126,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,4,2026-11-20 14:15:20,5191,2795473590,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:cold,5,2026-11-20 14:16:00,4519,2433588642,1200,1200,0\ncaching-20261120T140000Z-30a40f,caching,caching:warm,1,2026-11-20 14:16:40,636,2546904365,1200,1200,90.7\ncaching-20261120T140000Z-30a40f,caching,caching:warm,2,2026-11-20 14:17:20,655,2622208120,1200,1200,91.6\ncaching-20261120T140000Z-30a40f,caching,caching:warm,3,2026-11-20 14:18:00,715,2860348175,1200,1200,92.5\ncaching-20261120T140000Z-30a40f,caching,caching:warm,4,2026-11-20 14:18:40,690,2762368451,1200,1200,88.2\ncaching-20261120T140000Z-30a40f,caching,caching:warm,5,2026-11-20 14:19:20,698,2794560236,1200,1200,95.9\ncaching-20261120T170000Z-185548,caching,caching:cold,1,2026-11-20 17:28:00,5399,2907302181,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,2,2026-11-20 17:28:40,5410,2913351653,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,3,2026-11-20 17:29:20,5973,3216598174,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,4,2026-11-20 17:30:00,5978,3219148793,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:cold,5,2026-11-20 17:30:40,5702,3070794494,1200,1200,0\ncaching-20261120T170000Z-185548,caching,caching:warm,1,2026-11-20 17:31:20,653,2615499599,1200,1200,93.7\ncaching-20261120T170000Z-185548,caching,caching:warm,2,2026-11-20 17:32:00,596,2385210639,1200,1200,94.4\ncaching-20261120T170000Z-185548,caching,caching:warm,3,2026-11-20 17:32:40,730,2922076499,1200,1200,92.3\ncaching-20261120T170000Z-185548,caching,caching:warm,4,2026-11-20 17:33:20,649,2599533733,1200,1200,93.3\ncaching-20261120T170000Z-185548,caching,caching:warm,5,2026-11-20 17:34:00,649,2596888572,1200,1200,92.2\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,1,2026-11-20 14:26:40,6663,3277009544,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,2,2026-11-20 14:27:20,5355,2633647121,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,3,2026-11-20 14:28:00,6533,3213028631,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,4,2026-11-20 14:28:40,6559,3225829924,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:no_filter,5,2026-11-20 14:29:20,6769,3329291228,1200,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,1,2026-11-20 14:30:00,1150,250975976,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,2,2026-11-20 14:30:40,1217,265586595,95,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,3,2026-11-20 14:31:20,1080,235828932,100,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,4,2026-11-20 14:32:00,1169,255108101,92,1200,0\npruning-20261120T140000Z-e6ff8b,pruning,pruning:filtered,5,2026-11-20 14:32:40,1253,273502558,94,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,1,2026-11-20 17:54:20,5206,2560518234,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,2,2026-11-20 17:55:00,5279,2596389979,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,3,2026-11-20 17:55:40,6798,3343648204,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,4,2026-11-20 17:56:20,5502,2705993243,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:no_filter,5,2026-11-20 17:57:00,6318,3107324300,1200,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,1,2026-11-20 17:57:40,1120,244390846,100,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,2,2026-11-20 17:58:20,1124,245399833,95,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,3,2026-11-20 17:59:00,1245,271764151,99,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,4,2026-11-20 17:59:40,1193,260440286,97,1200,0\npruning-20261120T170000Z-7cfd20,pruning,pruning:filtered,5,2026-11-20 18:00:20,1051,229368822,94,1200,0",
-                        "filters": [],
-                        "format": "table",
-                        "global_query_id": "",
-                        "parser": "backend",
-                        "root_selector": "",
-                        "source": "inline",
-                        "type": "csv",
-                        "url": "",
-                        "url_options": {
-                          "data": "",
-                          "method": "GET"
-                        }
+                        "format": 1,
+                        "rawSql": "SELECT r.TRIAL_LABEL, r.RUN_NUMBER, r.STEP, r.STATUS, r.EXECUTION_MS, r.BYTES_SCANNED,\n       r.PCT_SCANNED_FROM_CACHE, r.PARTITIONS_SCANNED, r.PARTITIONS_TOTAL,\n       r.ESTIMATED_CREDITS, r.QUERY_ID\nFROM SNOWBENCH.RESULTS.V_RUNS r\nJOIN SNOWBENCH.RESULTS.V_CURRENT_BATCH c ON c.BATCH_ID = r.BATCH_ID\nWHERE r.EXPERIMENT_ID = '$experiment'\nORDER BY r.RUN_NUMBER, r.TRIAL_SORT, r.STEP"
                       }
                     },
                     "refId": "A",
@@ -489,77 +297,7 @@
                   }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "convertFieldType",
-                  "spec": {
-                    "options": {
-                      "conversions": [
-                        {
-                          "destinationType": "number",
-                          "targetField": "elapsed_ms"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "bytes_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "cache_hit_pct"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_scanned"
-                        },
-                        {
-                          "destinationType": "number",
-                          "targetField": "partitions_total"
-                        }
-                      ],
-                      "fields": {}
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "filterByValue",
-                  "spec": {
-                    "options": {
-                      "filters": [
-                        {
-                          "config": {
-                            "id": "regex",
-                            "options": {
-                              "value": "${experiment}"
-                            }
-                          },
-                          "fieldName": "experiment_id"
-                        }
-                      ],
-                      "match": "any",
-                      "type": "include"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "organize",
-                  "spec": {
-                    "disabled": false,
-                    "options": {
-                      "excludeByName": {
-                        "batch_id": true,
-                        "experiment_id": true,
-                        "started_at": true
-                      },
-                      "includeByName": {},
-                      "indexByName": {},
-                      "renameByName": {}
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
@@ -603,7 +341,44 @@
                     "inspect": false
                   }
                 },
-                "overrides": []
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "EXECUTION_MS"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "ms"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "BYTES_SCANNED"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "decbytes"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "PCT_SCANNED_FROM_CACHE"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "percent"
+                      }
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -619,7 +394,7 @@
             "spec": {
               "x": 0,
               "y": 0,
-              "width": 8,
+              "width": 12,
               "height": 10,
               "element": {
                 "kind": "ElementReference",
@@ -630,9 +405,9 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 8,
+              "x": 12,
               "y": 0,
-              "width": 8,
+              "width": 12,
               "height": 10,
               "element": {
                 "kind": "ElementReference",
@@ -666,39 +441,47 @@
       "to": "2026-12-04T14:52:03.061Z",
       "autoRefresh": "",
       "autoRefreshIntervals": [
-        "5s",
-        "10s",
-        "30s",
-        "1m",
         "5m",
         "15m",
         "30m",
-        "1h",
-        "2h",
-        "1d"
+        "1h"
       ],
-      "hideTimepicker": false,
+      "hideTimepicker": true,
       "fiscalYearStartMonth": 0
     },
     "title": "Snowbench Results",
     "variables": [
       {
-        "kind": "CustomVariable",
+        "kind": "QueryVariable",
         "spec": {
           "name": "experiment",
-          "query": "columnar,caching,pruning",
           "current": {
-            "text": "pruning",
-            "value": "pruning"
+            "text": "columnar",
+            "value": "columnar"
           },
+          "label": "Experiment",
+          "hide": "dontHide",
+          "refresh": "onDashboardLoad",
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "grafana-snowflake-datasource",
+            "version": "v0",
+            "datasource": {
+              "name": "eg5x3cd88ldkwf"
+            },
+            "spec": {
+              "format": 1,
+              "rawSql": "SELECT DISTINCT EXPERIMENT_ID FROM SNOWBENCH.RESULTS.V_CURRENT_SUMMARY ORDER BY 1"
+            }
+          },
+          "regex": "",
+          "sort": "alphabeticalAsc",
+          "definition": "SELECT DISTINCT EXPERIMENT_ID FROM SNOWBENCH.RESULTS.V_CURRENT_SUMMARY ORDER BY 1",
           "options": [],
           "multi": false,
           "includeAll": false,
-          "label": "Experiment",
-          "hide": "dontHide",
-          "skipUrlSync": false,
-          "allowCustomValue": true,
-          "valuesFormat": "csv"
+          "allowCustomValue": false
         }
       }
     ],
