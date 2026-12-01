@@ -149,6 +149,15 @@ back from query history, and the runs show up in the dashboard views (`V_RUNS`,
 It spends real credits, so leave out `-k` only when you mean to run them all. CI never runs it.
 The README's [Setup](../../README.md#setup) lists what the account needs first.
 
+To see your experiment's numbers without saving a batch, run it once from the command line:
+
+```bash
+python -m snowbench run <id> --runs 1 --local
+```
+
+It prints every measurement (execution time, bytes scanned, cache %) and a summary per trial,
+and saves only to `results/<batch>.jsonl`.
+
 ## Needing something `ctx` doesn't have yet
 
 `ctx` grows with what experiments need. The template uses five `ctx` calls:

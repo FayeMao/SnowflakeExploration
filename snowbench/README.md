@@ -185,11 +185,12 @@ Two Snowflake quirks are handled for you. Creating a warehouse makes it the crea
 current warehouse, so `ensure()` switches the control session back to its own. And
 `SHOW WAREHOUSES LIKE` treats `_` as a wildcard, so `state()` matches the exact name.
 
-## Trying it by hand
+## Running from Python
 
-You can run an experiment from a Python shell before the CLI exists. This runs real queries on
-an XS warehouse, so it uses a few credits. The README's [Setup](../README.md#setup) covers the
-account side.
+The CLI (`python -m snowbench run <id>`, see the [README](../README.md#running-an-experiment)) is
+the normal way to run a batch. Underneath, it does what's below, which is handy in a notebook or a
+script. This runs real queries on an XS warehouse, so it uses a few credits. The README's
+[Setup](../README.md#setup) covers the account side.
 
 1. Copy `.env.example` to `.env` and fill in the account and key settings.
 2. Check the connection:
