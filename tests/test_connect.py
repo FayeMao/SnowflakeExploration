@@ -6,6 +6,7 @@ import re
 import pytest
 import snowflake.connector
 from snowflake.connector import DictCursor
+from snowflake.connector.constants import QueryStatus
 from snowflake.connector.errors import ProgrammingError
 
 import snowbench.context
@@ -92,13 +93,20 @@ class FakeCursor:
             raise self.error
         self.sfqid = "q-1"
 
+    def execute_async(self, sql, params=None):
+        self.execute(sql, params)
+        self.sfqid = "01b6a58e-0308-12f9-76fd-8701547996af"
+        return {"queryId": self.sfqid}
+
     def fetchall(self):
         return self.rows
 
 
 class FakeConn:
-    def __init__(self, cursor):
+    def __init__(self, cursor, statuses=()):
         self._cursor, self.closed = cursor, False
+        self.statuses = list(statuses)
+        self.status_ids: list[str] = []
 
     def cursor(self, cursor_class=None):
         self.cursor_class = cursor_class
@@ -106,6 +114,21 @@ class FakeConn:
 
     def close(self):
         self.closed = True
+
+    def get_query_status(self, sf_qid):
+        self.status_ids.append(sf_qid)
+        return self.statuses.pop(0)
+
+    def get_query_status_throw_if_error(self, sf_qid):
+        status = self.get_query_status(sf_qid)
+        if status == QueryStatus.FAILED_WITH_ERROR:
+            raise ProgrammingError(msg="invalid identifier 'NOPE'", errno=904,
+                                   sqlstate="42000", sfqid=sf_qid)
+        return status
+
+    @staticmethod
+    def is_still_running(status):
+        return status in (QueryStatus.RUNNING, QueryStatus.QUEUED, QueryStatus.NO_DATA)
 
 
 def test_execute_returns_rows_as_dicts():
@@ -119,6 +142,36 @@ def test_execute_without_fetch_returns_no_rows():
     res = SnowflakeExecutor(FakeConn(FakeCursor(rows=[{"X": 1}])), "bench").execute(
         "SELECT 1", fetch=False)
     assert (res.query_id, res.rows) == ("q-1", [])
+
+
+def test_execute_async_submits_without_waiting_and_polls_status():
+    cur = FakeCursor()
+    conn = FakeConn(cur, [QueryStatus.QUEUED, QueryStatus.RUNNING, QueryStatus.SUCCESS])
+    query = SnowflakeExecutor(conn, "bench").execute_async("SELECT %s", (1,))
+
+    assert query.query_id == "01b6a58e-0308-12f9-76fd-8701547996af"
+    assert cur.sql == "SELECT %s" and cur.params == (1,)
+    assert conn.cursor_class is DictCursor
+    assert query.status() == "QUEUED" and query.status() == "RUNNING"
+    query.wait()                                 # already SUCCESS, so it doesn't sleep
+    assert conn.status_ids == [query.query_id] * 3
+
+
+def test_execute_async_failure_is_a_query_error():
+    cur = FakeCursor()
+    conn = FakeConn(cur, [QueryStatus.FAILED_WITH_ERROR])
+    query = SnowflakeExecutor(conn, "bench").execute_async("SELECT NOPE")
+    with pytest.raises(QueryError, match="invalid identifier") as info:
+        query.wait()
+    assert info.value.query_id == query.query_id
+
+
+def test_execute_async_without_a_query_id_is_a_query_error():
+    cur = FakeCursor()
+    cur.execute_async = lambda sql, params=None: None   # connector returned nothing
+    cur.sfqid = None
+    with pytest.raises(QueryError, match="without a query id"):
+        SnowflakeExecutor(FakeConn(cur), "bench").execute_async("SELECT 1")
 
 
 def test_snowflake_errors_become_query_errors_with_the_query_id():

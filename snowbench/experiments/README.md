@@ -117,7 +117,8 @@ steps.
 A run that saves several measurements needs them. `resize_live` is the example: one run saves
 `in_flight` (a query running during the resize), `resize` (how long the resize took) and
 `after_resize` (a query on the new size). List those in the trial with
-`steps=("in_flight", "resize", "after_resize")` and pass `step=` to each `ctx.measure()`. They
+`steps=("in_flight", "resize", "after_resize")` and pass `step=` to each measurement
+(`ctx.measure_async()` for the scan that stays running, `ctx.measure()` for the rest). They
 become separate lines on the dashboard.
 
 ## Checking your experiment
