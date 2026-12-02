@@ -6,8 +6,8 @@ It ties the pieces together:
   results.py    RunRow, saved to a local JSONL file and the RUNS table; the batch's other rows
   warehouse.py  create / suspend / resume warehouses
 
-Its surface is what experiments call: measure(), execute(), use_warehouse(),
-scratch_schema and ctx.warehouses. Add to it when an experiment needs more.
+Its surface is what experiments call: measure(), measure_async(), execute(),
+use_warehouse(), scratch_schema and ctx.warehouses. Add to it when an experiment needs more.
 
 open_context() builds one from .env. The runner (runner.py) then sets ctx.trial and
 ctx.run_number before each exp.run().
@@ -23,13 +23,80 @@ from pathlib import Path
 from typing import Any
 
 from .config import Settings
-from .executor import Executor, QueryError, QueryResult, connect
+from .executor import AsyncQuery, Executor, QueryError, QueryResult, connect
 from .experiment import Experiment, Trial
 from .metrics import Metrics
 from .results import JsonlStore, ResultTables, RunRow, SnowflakeStore, Store
 from .warehouse import Warehouses, ident
 
 SCRATCH_SCHEMA = "SCRATCH"           # in the results database; see RunContext.scratch_schema
+
+# Not RUNNING yet. Anything else has reached RUNNING or already finished or failed, so
+# wait_until_running() returns. QUEUED_REPARING_WAREHOUSE is Snowflake's own spelling.
+_BEFORE_RUNNING = frozenset({
+    "QUEUED", "RESUMING_WAREHOUSE", "QUEUED_REPARING_WAREHOUSE",
+    "QUEUED_REPAIRING_WAREHOUSE", "BLOCKED", "NO_DATA",
+})
+
+
+class PendingRun:
+    """A query measure_async() submitted and has not recorded yet.
+
+    wait_until_running() blocks until Snowflake reports it RUNNING. result() waits for it
+    to finish and saves the one RUNS row for its step, the same as measure().
+    """
+
+    def __init__(self, ctx: RunContext, row: RunRow, started: float,
+                 query: AsyncQuery | None, error: QueryError | None):
+        self._ctx = ctx
+        self._row = row
+        self._started = started
+        self._query = query
+        self._error = error
+        self._saved = False
+
+    def wait_until_running(self, timeout_s: float = 60) -> None:
+        """Block until the query is RUNNING, or has already finished or failed.
+
+        A query that never got an id (Snowflake rejected it before submission) returns
+        immediately; result() records that failure. Raises TimeoutError if it is still
+        queued when timeout_s elapses."""
+        if self._query is None:
+            return
+        deadline = time.monotonic() + timeout_s
+        while True:
+            status = self._query.status()
+            if status not in _BEFORE_RUNNING:
+                return
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"query {self._query.query_id} still {status} after {timeout_s}s")
+            time.sleep(0.5)
+
+    def result(self) -> RunRow:
+        """Wait for the query to finish, then collect metrics and save one RUNS row.
+
+        A failed query is saved and returned, not raised, same as measure(). Calling this
+        again returns that row without saving a second one. client_wall_ms runs from the
+        submission until this sees the query finish, so it includes anything the caller
+        did in between; execution_ms still comes from query history."""
+        if self._saved:
+            return self._row
+        row = self._row
+        if self._error is not None:
+            row.query_id, row.status, row.error_message = (
+                self._error.query_id, "CLIENT_ERROR", str(self._error))
+        elif self._query is not None:
+            try:
+                self._query.wait()
+                row.query_id, row.status = self._query.query_id, "SUCCESS"
+            except QueryError as exc:
+                row.query_id = exc.query_id or self._query.query_id
+                row.status, row.error_message = "CLIENT_ERROR", str(exc)
+        row.client_wall_ms = round((time.perf_counter() - self._started) * 1000, 3)
+        saved = self._ctx._record(row)
+        self._saved = True
+        return saved
 
 
 @dataclass
@@ -54,21 +121,7 @@ class RunContext:
                 extra: dict[str, Any] | None = None) -> RunRow:
         """Run one query on the bench session, collect its metrics and save one RUNS row.
         A failed query is saved as a failed row; the batch carries on."""
-        if self.trial is None:
-            raise RuntimeError("measure() can only be called from run()")
-        if self.bench_warehouse is None:
-            # Without this, the query would run on the session's default warehouse, which
-            # for the runner's user is the control warehouse.
-            raise RuntimeError("call ctx.use_warehouse() (normally in setup()) before measure()")
-        if step not in self.trial.steps:
-            # Step names are part of the dashboard contract, so a typo fails loudly.
-            raise ValueError(f"step {step!r} is not one of {list(self.trial.steps)}")
-
-        row = RunRow(batch_id=self.batch_id, experiment_id=self.experiment_id,
-                     trial_id=f"{self.experiment_id}:{self.trial.label}",
-                     run_number=self.run_number, step=step, extra=dict(extra or {}))
-        self._tag(step)
-
+        row = self._new_row(step, extra)
         t0 = time.perf_counter()                                  # 1. execute
         try:
             row.query_id = self.bench.execute(sql, params, fetch=False).query_id
@@ -76,14 +129,25 @@ class RunContext:
         except QueryError as exc:
             row.query_id, row.status, row.error_message = exc.query_id, "CLIENT_ERROR", str(exc)
         row.client_wall_ms = round((time.perf_counter() - t0) * 1000, 3)
+        return self._record(row)
 
-        if row.query_id:                                          # 2. wait for metrics
-            row.update(self.metrics.collect(row.query_id))       # history's status wins
+    def measure_async(self, sql: str, params: Any = None, *, step: str = "main",
+                      extra: dict[str, Any] | None = None) -> PendingRun:
+        """Submit one query on the bench session without waiting, and return a handle.
 
-        for store in self.stores:                                 # 3. save the row
-            store.save(row)
-        self.rows.append(row)
-        return row
+        The handle's wait_until_running() blocks until Snowflake reports the query RUNNING.
+        result() waits for it to finish, then collects metrics and saves one RUNS row, the
+        same as measure(). It counts as that step's one measurement. A failed query is saved
+        as a failed row; the batch carries on. The run can keep using the bench session in
+        between, which is how resize_live resizes a warehouse mid-scan."""
+        row = self._new_row(step, extra)
+        t0 = time.perf_counter()
+        try:
+            query = self.bench.execute_async(sql, params)
+        except QueryError as exc:
+            return PendingRun(self, row, t0, None, exc)
+        row.query_id = query.query_id
+        return PendingRun(self, row, t0, query, None)
 
     def execute(self, sql: str, params: Any = None) -> QueryResult:
         """Run SQL on the bench session WITHOUT recording it (priming, setup DDL)."""
@@ -122,6 +186,29 @@ class RunContext:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+    def _new_row(self, step: str, extra: dict[str, Any] | None) -> RunRow:
+        if self.trial is None:
+            raise RuntimeError("measure() can only be called from run()")
+        if self.bench_warehouse is None:
+            # Without this, the query would run on the session's default warehouse, which
+            # for the runner's user is the control warehouse.
+            raise RuntimeError("call ctx.use_warehouse() (normally in setup()) before measure()")
+        if step not in self.trial.steps:
+            # Step names are part of the dashboard contract, so a typo fails loudly.
+            raise ValueError(f"step {step!r} is not one of {list(self.trial.steps)}")
+        self._tag(step)
+        return RunRow(batch_id=self.batch_id, experiment_id=self.experiment_id,
+                      trial_id=f"{self.experiment_id}:{self.trial.label}",
+                      run_number=self.run_number, step=step, extra=dict(extra or {}))
+
+    def _record(self, row: RunRow) -> RunRow:
+        if row.query_id:                                          # 2. wait for metrics
+            row.update(self.metrics.collect(row.query_id))       # history's status wins
+        for store in self.stores:                                 # 3. save the row
+            store.save(row)
+        self.rows.append(row)
+        return row
 
     def _tag(self, step: str) -> None:
         # Labels the query in Snowflake's own history, so it can be found in Snowsight.

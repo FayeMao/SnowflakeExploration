@@ -13,6 +13,7 @@ Check a connection by hand:
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -35,10 +36,24 @@ class QueryError(Exception):
         self.query_id = query_id
 
 
+class AsyncQuery(Protocol):
+    """A statement submitted with execute_async. Status names match Snowflake's."""
+
+    query_id: str
+
+    def status(self) -> str:
+        """RUNNING, QUEUED, SUCCESS, FAILED_WITH_ERROR, ..."""
+
+    def wait(self) -> None:
+        """Block until the query finishes. Raises QueryError if it failed."""
+
+
 class Executor(Protocol):
     name: str
 
     def execute(self, sql: str, params: Any = None, fetch: bool = True) -> QueryResult: ...
+
+    def execute_async(self, sql: str, params: Any = None) -> AsyncQuery: ...
 
     def close(self) -> None: ...
 
@@ -66,8 +81,54 @@ class SnowflakeExecutor:
             # Callers only ever see QueryError, so nothing else imports the connector.
             raise QueryError(str(exc), exc.sfqid) from exc
 
+    def execute_async(self, sql: str, params: Any = None) -> "SnowflakeAsyncQuery":
+        """Submit one statement and return without waiting for it. The connector's execute_async.
+
+        Nothing is fetched. status() and wait() poll Snowflake's query-status endpoint, so a
+        long result never adds transfer time."""
+        from snowflake.connector import DictCursor
+        from snowflake.connector.errors import ProgrammingError
+
+        log.debug("[%s] async %s", self.name, " ".join(sql.split())[:160])
+        try:
+            with self.conn.cursor(DictCursor) as cur:
+                cur.execute_async(sql, params)
+                query_id = cur.sfqid
+        except ProgrammingError as exc:
+            raise QueryError(str(exc), exc.sfqid) from exc
+        if not query_id:
+            raise QueryError("async query was submitted without a query id")
+        return SnowflakeAsyncQuery(self.conn, query_id)
+
     def close(self) -> None:
         self.conn.close()
+
+
+class SnowflakeAsyncQuery:
+    def __init__(self, conn, query_id: str):
+        self.conn = conn
+        self.query_id = query_id
+
+    def status(self) -> str:
+        from snowflake.connector.errors import ProgrammingError
+
+        try:
+            return self.conn.get_query_status(self.query_id).name
+        except ProgrammingError as exc:
+            raise QueryError(str(exc), getattr(exc, "sfqid", None) or self.query_id) from exc
+
+    def wait(self) -> None:
+        """Block until the query finishes. Raises QueryError if Snowflake reports it failed."""
+        from snowflake.connector.errors import ProgrammingError
+
+        delay = 0.5
+        try:
+            while self.conn.is_still_running(
+                    self.conn.get_query_status_throw_if_error(self.query_id)):
+                time.sleep(delay)
+                delay = min(delay * 2, 5)
+        except ProgrammingError as exc:
+            raise QueryError(str(exc), getattr(exc, "sfqid", None) or self.query_id) from exc
 
 
 def connect(name: str, warehouse: str | None = None, *,

@@ -61,7 +61,7 @@ BEGIN
     DEFAULT_WAREHOUSE = SNOWBENCH_CTRL_WH;
   -- Set separately so a re-run fixes a user created earlier without a key, or with a
   -- different one.
-  ALTER USER SNOWBENCH_RUNNER SET RSA_PUBLIC_KEY = '<PASTE_RUNNER_PUBLIC_KEY>';
+  ALTER USER SNOWBENCH_RUNNER SET RSA_PUBLIC_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtv3JEV2XLrb1pjlQhF1WhvLUyciharosUO50l0Hd6ddS7+c8T3eiG2hoEZyq0Hv/u3LkGP7TDng0r/m5LT1bclPyqX9KVcpqz99sw8aipWx5iyCsVcCxMiR8MODF8f65PXNDqlIgkOImB3aa6PenEFR/Oa0e+CDSeqJEEnpoCGB4fGCTrhmmed5YkQPbbRu13mB+Ge4MNfx1bjYia6yzm7nwjkcQHeImqnpD4VaWEBTnWF/4GgNs0x5oqVWvCn4EJbWjeCGgYmfKT0dQzuK/32WllEcd6ArQijSgmugxxdIMV6cwcqcvK85t5BugYzxiGaZxFyr1UDFrjFKJA6ZnPwIDAQAB';
   GRANT ROLE SNOWBENCH_ROLE TO USER SNOWBENCH_RUNNER;
 
   -- Optional: let your own Snowsight login use the runner role (to browse results). Use
