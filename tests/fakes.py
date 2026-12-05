@@ -5,6 +5,8 @@ statement and the session that ran it. It understands just enough SQL to drive c
 
   bench SELECT / WITH          -> a new query id; metrics scale with HASH_AGG column count
                                   (except history's BYTES_SCANNED, which is TABLE_BYTES)
+  bench execute_async          -> the same, but the query stays RUNNING until its wait().
+                                  status() says QUEUED for `async_queued_checks` polls first
   QUERY_HISTORY_BY_USER        -> a history row for that id (optionally RUNNING for a while)
   GET_QUERY_OPERATOR_STATS     -> operator totals for that id (optionally failing)
   CREATE/ALTER/DROP WAREHOUSE  -> per-warehouse state and size
@@ -49,6 +51,9 @@ class _Query:
     warehouse: str
     failed: bool = False
     history_polls: int = 0
+    async_running: bool = False      # execute_async: RUNNING until wait()
+    queued_left: int = 0             # status() says QUEUED this many times first
+    status_checks: int = 0
 
 
 class FakeExecutor:
@@ -60,8 +65,35 @@ class FakeExecutor:
     def execute(self, sql, params=None, fetch=True):
         return self.fake.handle(self.name, sql, params)
 
+    def execute_async(self, sql, params=None):
+        return self.fake.submit_async(self.name, sql, params)
+
     def close(self):
         self.closed = True
+
+
+class FakeAsyncQuery:
+    def __init__(self, fake: FakeSnowflake, query_id: str):
+        self.fake = fake
+        self.query_id = query_id
+
+    def status(self) -> str:
+        q = self.fake.queries[self.query_id]
+        q.status_checks += 1
+        if q.async_running and q.queued_left > 0:
+            q.queued_left -= 1
+            return "QUEUED"
+        if q.async_running:
+            return "RUNNING"
+        if q.failed:
+            return "FAILED_WITH_ERROR"
+        return "SUCCESS"
+
+    def wait(self) -> None:
+        q = self.fake.queries[self.query_id]
+        q.async_running = False
+        if q.failed:
+            raise QueryError("SQL compilation error: invalid identifier", self.query_id)
 
 
 @dataclass
@@ -71,6 +103,7 @@ class FakeSnowflake:
     fail_operator_stats: bool = False
     fail_sql: str | None = None          # bench queries containing this fail...
     failed_query_has_id: bool = True     # ...after getting a query id (False: rejected outright)
+    async_queued_checks: int = 0         # execute_async status() says QUEUED this many times first
     log: list[Entry] = field(default_factory=list)
     warehouses: dict[str, dict] = field(default_factory=dict)
     queries: dict[str, _Query] = field(default_factory=dict)
@@ -186,6 +219,21 @@ class FakeSnowflake:
             raise QueryError("SQL compilation error: invalid identifier", qid)
         return QueryResult(qid)
 
+    def submit_async(self, session: str, sql: str, params: Any) -> FakeAsyncQuery:
+        """A bench query that stays RUNNING until the handle's wait(), like execute_async."""
+        s = " ".join(sql.split())
+        self.log.append(Entry(session, s, params, self.current[session]))
+        failed = bool(self.fail_sql and self.fail_sql.upper() in s.upper())
+        if failed and not self.failed_query_has_id:
+            raise QueryError("SQL compilation error: syntax error")
+        wh = self.current[session]
+        qid = f"q{len(self.queries) + 1}"
+        # Rejected SQL never starts. Accepted SQL stays RUNNING until wait().
+        self.queries[qid] = _Query(s, wh, failed, async_running=not failed,
+                                   queued_left=0 if failed else self.async_queued_checks)
+        self.warehouses[wh]["state"] = "STARTED"
+        return FakeAsyncQuery(self, qid)
+
     @staticmethod
     def _columns(sql: str) -> int:
         m = re.search(r"HASH_AGG\((.*?)\) FROM", sql, re.I)
@@ -195,7 +243,9 @@ class FakeSnowflake:
         q = self.queries[qid]
         q.history_polls += 1
         n = self._columns(q.sql)
-        if q.failed:
+        if q.async_running:
+            status = "RUNNING"
+        elif q.failed:
             status = "FAILED_WITH_ERROR"
         elif q.history_polls <= self.history_polls_before_done:
             status = "RUNNING"

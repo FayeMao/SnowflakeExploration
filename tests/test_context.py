@@ -159,6 +159,98 @@ def test_measure_refuses_bad_calls_before_touching_snowflake(fake, tmp_path):
     assert ctx.measure(SQL, step="after").step == "after"
 
 
+# ---- measure_async ---------------------------------------------------------------------
+
+def test_measure_async_saves_one_row_when_the_query_finishes(ctx, fake, tmp_path):
+    pending = ctx.measure_async(SQL, ("1998-01-01",), extra={"columns": 2})
+
+    assert ctx.rows == [] and fake.runs == []
+    assert not any("QUERY_HISTORY" in s for s in fake.statements())
+    submitted = [e for e in fake.log if e.session == "bench" and e.sql == SQL]
+    assert submitted[-1].params == ("1998-01-01",) and submitted[-1].warehouse == BENCH_WH
+    assert fake.queries["q1"].async_running
+
+    pending.wait_until_running()
+    assert fake.queries["q1"].async_running          # still running; nothing recorded yet
+    row = pending.result()
+
+    assert row is pending.result()                   # a second call is the same measurement
+    assert row.trial_id == "template:two_cols" and row.step == "main" and row.status == "SUCCESS"
+    assert row.query_id == "q1" and row.execution_ms == 2000 and row.bytes_scanned == 20_000
+    assert row.pct_scanned_from_cache == 25.0
+    assert row.estimated_credits == estimate_credits("X-Small", 2000)
+    assert row.client_wall_ms is not None and row.extra == {"columns": 2}
+    assert ctx.rows == [row]
+    assert not fake.queries["q1"].async_running
+    (saved,) = jsonl_rows(tmp_path)
+    assert saved["run_id"] == row.run_id and saved["extra"] == {"columns": 2}
+    assert len(fake.runs) == 1
+
+
+def test_measure_async_lets_another_measurement_run_while_it_is_in_flight(ctx, fake):
+    ctx.trial = Trial("live", {}, steps=("in_flight", "resize"))
+    pending = ctx.measure_async(SQL, step="in_flight", extra={"from_size": "XS"})
+    pending.wait_until_running()
+
+    resize = ctx.measure(f"ALTER WAREHOUSE {BENCH_WH} SET WAREHOUSE_SIZE = MEDIUM", step="resize")
+    in_flight = pending.result()
+
+    assert [r.step for r in ctx.rows] == ["resize", "in_flight"]
+    assert resize.status == "SUCCESS" and in_flight.status == "SUCCESS"
+    assert in_flight.extra == {"from_size": "XS"} and in_flight.query_id == "q1"
+    assert len(fake.runs) == 2
+
+
+def test_measure_async_waits_until_snowflake_reports_running(ctx, fake):
+    fake.async_queued_checks = 2
+    pending = ctx.measure_async(SQL)
+    pending.wait_until_running()
+    assert fake.queries["q1"].status_checks == 3     # QUEUED, QUEUED, RUNNING
+    assert pending.result().status == "SUCCESS"
+
+
+def test_measure_async_times_out_if_it_never_starts(ctx, fake):
+    fake.async_queued_checks = 5
+    pending = ctx.measure_async(SQL)
+    with pytest.raises(TimeoutError, match="still QUEUED"):
+        pending.wait_until_running(timeout_s=0)
+    assert ctx.rows == []                            # not recorded until result()
+
+
+def test_measure_async_saves_a_failed_query(ctx, fake):
+    fake.fail_sql = "BROKEN"
+    pending = ctx.measure_async("SELECT HASH_AGG(BROKEN) FROM LINEITEM")
+    pending.wait_until_running()                     # it failed before RUNNING; don't time out
+    row = pending.result()
+    assert row.status == "FAILED_WITH_ERROR" and row.query_id == "q1"
+    assert row.error_message == "invalid identifier"
+    assert len(fake.runs) == 1
+
+
+def test_measure_async_rejected_without_an_id_is_a_client_error(ctx, fake):
+    fake.fail_sql, fake.failed_query_has_id = "BROKEN", False
+    pending = ctx.measure_async("SELECT BROKEN")
+    pending.wait_until_running()
+    row = pending.result()
+    assert row.status == "CLIENT_ERROR" and row.query_id is None
+    assert "syntax error" in row.error_message
+    assert not any("QUERY_HISTORY" in s for s in fake.statements("control"))
+
+
+def test_measure_async_refuses_bad_calls_before_submitting(fake, tmp_path):
+    ctx = make_context(fake, tmp_path)
+    with pytest.raises(RuntimeError, match="only be called from run"):
+        ctx.measure_async(SQL)
+    ctx.trial = Trial("t", {}, steps=("before", "after"))
+    with pytest.raises(RuntimeError, match="use_warehouse"):
+        ctx.measure_async(SQL, step="before")
+    ctx.use_warehouse(BENCH_WH)
+    with pytest.raises(ValueError, match="not one of"):
+        ctx.measure_async(SQL)
+    assert fake.statements("bench") == [f"USE WAREHOUSE {BENCH_WH}"]
+    assert ctx.measure_async(SQL, step="after").result().step == "after"
+
+
 def test_execute_returns_results_without_saving_anything(ctx, fake):
     res = ctx.execute("SELECT 1")
     assert res.query_id == "q1"

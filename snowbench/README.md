@@ -12,6 +12,7 @@ This page is the reference for `ctx`. To write an experiment, start with
 | Call | Runs on | Saves a result? | Use it for |
 |---|---|---|---|
 | `ctx.measure(sql, step=, extra=)` | bench | yes, one row | the query a trial is measuring |
+| `ctx.measure_async(sql, step=, extra=)` | bench | yes, one row, from `.result()` | a measured query that keeps running while the run does other work |
 | `ctx.execute(sql)` | bench | no | priming a cache, creating a table, reading a value back |
 | `ctx.use_warehouse(name)` | bench | no | choosing the warehouse queries run on |
 | `ctx.scratch_schema` | control (once) | no | where to create tables the experiment builds itself |
@@ -29,8 +30,8 @@ digits, `_`, `$`). Anything else raises `ValueError` before any SQL is sent.
 
 `ctx` holds two Snowflake sessions, so the bookkeeping never disturbs what's being measured:
 
-- **bench** runs your queries (`measure`, `execute`) on the warehouse you picked with
-  `use_warehouse()`.
+- **bench** runs your queries (`measure`, `measure_async`, `execute`) on the warehouse you picked
+  with `use_warehouse()`.
 - **control** runs everything else on its own small warehouse (`SNOWBENCH_CTRL_WH`):
   warehouse commands, metric lookups and saving results.
 
@@ -113,6 +114,33 @@ It does raise for mistakes in the experiment itself:
   Table and column names can't be parameters; build them only from values you've checked, like
   the template's `SCALES`. When you pass parameters, write a literal `%` as `%%`.
 
+## `ctx.measure_async()`
+
+```python
+pending = ctx.measure_async(sql, params=None, *, step="main", extra=None)
+pending.wait_until_running(timeout_s=60)   # block until Snowflake reports it RUNNING
+row = pending.result()                      # wait for it to finish, save one row
+```
+
+Submits one query on the bench session and returns immediately, instead of waiting the way
+`measure()` does. Use it when the run has to do something else while that query is still
+running. `resize_live` resizes the warehouse mid-scan this way.
+
+`wait_until_running()` polls Snowflake until the query is `RUNNING`. A query that has already
+finished, or failed before it could run, returns at once. If it is still queued when
+`timeout_s` elapses (60 s by default), it raises `TimeoutError`.
+
+`result()` waits for the query to finish, then does what `measure()` does after its query:
+collects metrics, writes the JSONL line and the `RUNS` row, and returns the `RunRow`. It counts
+as that step's one measurement. A failed query is saved, not raised, same as `measure()`.
+Calling `result()` again returns that same row.
+
+`client_wall_ms` runs from the submission until `result()` sees the query finish, so time the
+caller spent in between is included. `execution_ms` is still Snowflake's own number.
+
+It raises the same `RuntimeError` and `ValueError` as `measure()` for a call outside `run()`,
+a missing `use_warehouse()`, or an unknown step.
+
 ## `ctx.execute()`
 
 ```python
@@ -137,11 +165,13 @@ the point when priming, but bear it in mind for anything else.
 
 ## `ctx.use_warehouse(name)`
 
-Points the bench session at a warehouse. From then on, `measure()` and `execute()` run there.
-Call it in `setup()` after `ensure()`, or in `run()` when trials use different warehouses.
+Points the bench session at a warehouse. From then on, `measure()`, `measure_async()` and
+`execute()` run there. Call it in `setup()` after `ensure()`, or in `run()` when trials use
+different warehouses.
 
-`measure()` refuses to run until it has been called. Otherwise queries would run on the
-session's default warehouse, which for the runner's Snowflake user is the control warehouse.
+`measure()` and `measure_async()` refuse to run until it has been called. Otherwise queries
+would run on the session's default warehouse, which for the runner's Snowflake user is the
+control warehouse.
 
 ## `ctx.scratch_schema`
 
@@ -300,7 +330,8 @@ none is official.
 | You see | What it means |
 |---|---|
 | `RuntimeError: call ctx.use_warehouse() ...` | `setup()` didn't pick a bench warehouse |
-| `RuntimeError: measure() can only be called from run()` | `measure()` was called in `setup()` or `teardown()`; use `execute()` there |
+| `RuntimeError: measure() can only be called from run()` | `measure()` or `measure_async()` was called in `setup()` or `teardown()`; use `execute()` there |
+| `TimeoutError: query ... still ... after 60s` | an async query never reached `RUNNING` (stuck queued or resuming) |
 | `ValueError: step 'x' is not one of [...]` | add the step to the trial's `steps`, or fix the typo |
 | `ValueError: unsafe identifier` or `unknown warehouse size` | names must be plain identifiers, sizes `XS` to `XL` |
 | row with `status = FAILED_WITH_ERROR` | the SQL failed; `error_message` says why, and the query ID opens the profile in Snowsight |
